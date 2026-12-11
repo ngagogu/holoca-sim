@@ -74,19 +74,175 @@ export function autoDeck(db, code) {
   return { name: (prod ? prod.name : code), oshi: oshi.no, main, cheer };
 }
 
+// ------------------------------------------------------------ 保存まわり
+export function deckEq(a, b) {
+  const n = d => JSON.stringify([d.name || "", d.oshi || "", Object.entries(d.main || {}).sort(), Object.entries(d.cheer || {}).sort()]);
+  return n(a) === n(b);
+}
+/** 保存できない理由（枚数オーバー）。無ければ null */
+export function saveBlock(d) {
+  const nm = count(d.main), nc = count(d.cheer);
+  if (nm > 50) return t("over_main", nm - 50);
+  if (nc > 20) return t("over_cheer", nc - 20);
+  return null;
+}
+function saveDeck(d, edition, asNew) {
+  const list = savedDecks();
+  const id = !asNew && d.id ? d.id : "d" + Date.now() + Math.floor(Math.random() * 1000);
+  const copy = JSON.parse(JSON.stringify(d));
+  copy.id = id;
+  const entry = { id, name: d.name || "", edition, updated: new Date().toISOString(), deck: copy };
+  const i = list.findIndex(x => x.id === id);
+  if (i >= 0) list[i] = entry; else list.push(entry);
+  writeSaved(list);
+  return id;
+}
+function autosave(edition, d) { try { localStorage.setItem("hs.cur." + edition, JSON.stringify(d)); } catch {} }
+function autoload(edition) { try { return JSON.parse(localStorage.getItem("hs.cur." + edition) || "null"); } catch { return null; } }
+
+function download(name, text, type = "application/json") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const today = () => new Date().toISOString().slice(0, 10).replace(/-/g, "");
+
+/** 保存ファイル（全デッキ）を取り込む。追加した数を返す */
+function importDeckFile(json) {
+  const data = JSON.parse(json);
+  const incoming = Array.isArray(data) ? data : (data.decks || []);
+  const list = savedDecks();
+  let added = 0;
+  for (const x of incoming) {
+    if (!x || !x.deck) continue;
+    const same = list.find(y => y.id === x.id);
+    if (same && deckEq(same.deck, x.deck)) continue;
+    const id = same ? "d" + Date.now() + Math.floor(Math.random() * 100000) : (x.id || "d" + Date.now() + added);
+    list.push({ id, name: x.name || x.deck.name || "", edition: x.edition === "en" ? "en" : "ja", updated: x.updated || new Date().toISOString(), deck: Object.assign(emptyDeck(), x.deck, { id }) });
+    added++;
+  }
+  writeSaved(list);
+  return added;
+}
+
+/** テキストのデッキリスト（「4 × 名前 (hSD01-003)」「hSD01-003 x4」など）を読み込む */
+export function parseDeckText(db, text) {
+  const code = decodeDeck(text);
+  if (code) return { deck: Object.assign(emptyDeck(), code), unknown: [] };
+  const d = emptyDeck(), unknown = [];
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.normalize("NFKC").trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = line.match(/([A-Za-z]+\d*-\d{2,4})/);
+    if (!m) continue;
+    const no = m[1];
+    const rest = line.replace(m[1], " ");
+    const n = rest.match(/(?:^|[\s(（:：x×*])(\d{1,2})(?=$|[\s)）枚x×*])/i);
+    const k = n ? parseInt(n[1], 10) : 1;
+    const c = db.get(no);
+    if (!c) { unknown.push(no); continue; }
+    if (c.type === "oshi") d.oshi = no;
+    else if (c.type === "cheer") d.cheer[no] = (d.cheer[no] || 0) + k;
+    else d.main[no] = (d.main[no] || 0) + k;
+  }
+  return { deck: d, unknown };
+}
+
+// ------------------------------------------------------------ デッキログ（ブシナビ）連携
+/** デッキログのデッキ表示ページで押すと、そのデッキをこのサイトで開くブックマークレット */
+export function bookmarklet(site) {
+  const code = `(async()=>{try{const m=location.pathname.match(/\\/view\\/([A-Za-z0-9]+)/);if(!m||!/decklog/.test(location.host)){alert(${JSON.stringify(t("dl_notHere"))});return}`
+    + `const d=await(await fetch('/system/app/api/view/'+m[1],{method:'POST'})).json();`
+    + `const a=l=>{const o={};(l||[]).forEach(c=>{o[c.card_number]=(o[c.card_number]||0)+(+c.num||0)});return Object.entries(o).map(e=>e[0]+'*'+e[1]).join('.')};`
+    + `const ed=/-en/.test(location.host)?'en':'ja';`
+    + `const c=['v1',ed,((d.p_list||[])[0]||{}).card_number||'',a(d.list),a(d.sub_list),encodeURIComponent(d.title||m[1])].join('~');`
+    + `location.href=${JSON.stringify(site)}+'?ed='+ed+'#deck='+encodeURIComponent(c)}catch(e){alert('Error: '+e)}})();`;
+  return "javascript:" + code;
+}
+
+// ------------------------------------------------------------ おまかせ（推しから組む）
+function staple(db, c) { return (db.cardSets.get(c.no) || new Set()).size; }   // 再録が多いほど定番
+
+/** 今のデッキを残したまま、推しに合うカードで50枚・エール20枚まで埋める */
+export function fillFromOshi(db, d) {
+  const oshi = d.oshi && db.get(d.oshi);
+  if (!oshi) return null;
+  const out = JSON.parse(JSON.stringify(d));
+  const cols = new Set(oshi.color || []);
+  const fit = c => !(c.color || []).length || (c.color || []).some(x => cols.has(x));
+  let n = count(out.main);
+  const put = (c, k) => {
+    if (n >= 50) return;
+    const cap = RESTRICTED[c.no] ?? 4;
+    const add = Math.min(k, cap - (out.main[c.no] || 0), 50 - n);
+    if (add > 0) { out.main[c.no] = (out.main[c.no] || 0) + add; n += add; }
+  };
+  const mem = db.cards.filter(c => c.type === "holomem");
+  const same = mem.filter(c => c.name === oshi.name);
+  const lv = c => ({ Debut: 0, "1st": 1, "2nd": 2, Spot: 3 }[c.bloom] ?? 4) + (c.buzz ? 0.5 : 0);
+  // 1. 推しと同じ名前のホロメン（Debut → 1st → 2nd、同じレベルは HP の高い順に2種まで）
+  for (const b of ["Debut", "1st", "2nd"]) {
+    same.filter(c => c.bloom === b && !c.buzz).sort((x, y) => (y.hp || 0) - (x.hp || 0)).slice(0, 2).forEach(c => put(c, b === "2nd" ? 3 : 4));
+  }
+  same.filter(c => c.buzz).slice(0, 1).forEach(c => put(c, 2));
+  // 2. サポート：推しの名前が書かれたもの → 定番（再録の多いもの）
+  const sup = db.cards.filter(c => c.type === "support");
+  sup.filter(c => (c.text || "").includes("〈" + oshi.name + "〉")).slice(0, 3).forEach(c => put(c, 3));
+  sup.filter(c => !/〈[^〉]+〉/.test(c.text || "")).sort((x, y) => staple(db, y) - staple(db, x)).slice(0, 4).forEach(c => put(c, 4));
+  // 3. 同じ色のホロメン（定番順）
+  mem.filter(c => c.name !== oshi.name && fit(c) && (c.color || []).length).sort((x, y) => staple(db, y) - staple(db, x) || lv(x) - lv(y))
+    .forEach(c => put(c, c.bloom === "Debut" ? 4 : 2));
+  // 4. まだ足りなければ何でも
+  for (const c of [...mem, ...sup]) put(c, 4);
+  if (!count(out.cheer)) out.cheer = autoCheer(db, oshi);
+  return out;
+}
+export function autoCheer(db, oshi) {
+  const cols = new Set((oshi && oshi.color) || []);
+  const cheers = db.cards.filter(c => c.type === "cheer" && (c.color || []).some(x => cols.has(x)) && db.basePrint(c.no) && db.basePrint(c.no).rare === "C");
+  const byColor = new Map();
+  for (const c of cheers) { const k = c.color[0]; if (!byColor.has(k)) byColor.set(k, c); }   // 色ごとに1種
+  const list = [...byColor.values()];
+  const cheer = {};
+  list.forEach((c, i) => { cheer[c.no] = Math.floor(20 / list.length) + (i < 20 % list.length ? 1 : 0); });
+  return cheer;
+}
+
+// ------------------------------------------------------------ 画面
 const PAGE = 120;
+const GROUPS = [["Debut", c => c.type === "holomem" && c.bloom === "Debut"], ["1st", c => c.type === "holomem" && c.bloom === "1st" && !c.buzz],
+  ["Buzz", c => c.type === "holomem" && c.buzz], ["2nd", c => c.type === "holomem" && c.bloom === "2nd"], ["Spot", c => c.type === "holomem" && c.bloom === "Spot"],
+  ["support", c => c.type === "support"], ["other", () => true]];
 
 export class DeckView {
   constructor(el, app) {
     this.el = el; this.app = app;
-    this.f = { q: "", type: "", color: "", bloom: "", set: "", text: false };
+    this.f = { q: "", type: "", color: "", bloom: "", set: "", text: false, oshiColor: true };
     this.limit = PAGE;
-    this.el.innerHTML = "";
+    this.showSaved = false;
   }
-  onDB() { this.limit = PAGE; this.render(); }
+  onDB() {
+    this.limit = PAGE;
+    if (this.app._deckFromHash) this.app._deckFromHash = false;
+    else this.app.deck = Object.assign(emptyDeck(), autoload(this.app.edition) || {});
+    if (!this.app.deck.oshi) this.f.type = "oshi";
+    this.render();
+  }
   onLang() { this.render(); }
-  onDeck() { this.renderDeck(); this.renderGrid(); }
-  show() {}
+  onDeck() { this.changed(); }
+  show() { this.renderDeck(); }
+  changed() { autosave(this.app.edition, this.app.deck); this.renderDeck(); this.renderGrid(); }
+
+  oshiCols() { const o = this.app.deck.oshi && this.app.db.get(this.app.deck.oshi); return o ? new Set(o.color || []) : null; }
+  list() {
+    const db = this.app.db;
+    let list = db.search(this.f);
+    const cols = this.f.oshiColor && this.oshiCols();
+    if (cols && cols.size && this.f.type !== "oshi") list = list.filter(c => c.type === "oshi" || !(c.color || []).length || (c.color || []).some(x => cols.has(x)));
+    return list;
+  }
 
   render() {
     const db = this.app.db;
@@ -98,6 +254,7 @@ export class DeckView {
     this.el.innerHTML = `
     <div class="deckwrap">
       <div class="pane search">
+        <div id="dguide"></div>
         <div class="filters">
           <input id="dq" type="search" placeholder="${esc(t("search"))}" value="${esc(this.f.q)}">
           <label class="chk"><input id="dtext" type="checkbox"${this.f.text ? " checked" : ""}>${esc(t("textSearch"))}</label>
@@ -105,26 +262,33 @@ export class DeckView {
           <select id="dcolor">${opt("", t("allColors"), this.f.color)}${COLORS.map(c => opt(c, t(c), this.f.color)).join("")}${opt("colorless", t("colorless"), this.f.color)}</select>
           <select id="dbloom">${opt("", t("allBloom"), this.f.bloom)}${BLOOMS.map(b => opt(b, b, this.f.bloom)).join("")}</select>
           <select id="dset">${opt("", t("allSets"), this.f.set)}${prods.map(p => opt(p.code, `${p.code}｜${p.name}`, this.f.set)).join("")}</select>
+          <label class="chk" id="docwrap"><input id="doc" type="checkbox"${this.f.oshiColor ? " checked" : ""}>${esc(t("oshiColorOnly"))}</label>
         </div>
         <p class="muted small" id="dhint"></p>
         <div id="dgrid" class="grid"></div>
         <div class="center"><button id="dmore" class="small" hidden>${esc(t("more"))}</button></div>
       </div>
       <div class="pane deckpane" id="dpane"></div>
-    </div>`;
+    </div>
+    <input id="dfile" type="file" accept=".json,application/json,.txt,text/plain" hidden>`;
     const on = (id, ev, fn) => this.el.querySelector("#" + id).addEventListener(ev, fn);
     let timer;
     on("dq", "input", e => { clearTimeout(timer); timer = setTimeout(() => { this.f.q = e.target.value; this.limit = PAGE; this.renderGrid(); }, 200); });
     on("dtext", "change", e => { this.f.text = e.target.checked; this.renderGrid(); });
+    on("doc", "change", e => { this.f.oshiColor = e.target.checked; this.renderGrid(); });
     for (const [id, k] of [["dtype", "type"], ["dcolor", "color"], ["dbloom", "bloom"], ["dset", "set"]]) on(id, "change", e => { this.f[k] = e.target.value; this.limit = PAGE; this.renderGrid(); });
     on("dmore", "click", () => { this.limit += PAGE; this.renderGrid(); });
+    on("dfile", "change", e => this.readFile(e.target));
     const grid = this.el.querySelector("#dgrid");
     grid.addEventListener("click", e => {
-      const info = e.target.closest(".info-btn");
       const tile = e.target.closest(".tile");
       if (!tile) return;
-      if (info) { this.app.showCard(tile.dataset.no); return; }
-      this.add(tile.dataset.no, 1);
+      const no = tile.dataset.no;
+      if (e.target.closest(".info-btn")) return this.app.showCard(no);
+      if (e.target.closest(".tm")) return this.add(no, -1);
+      if (e.target.closest(".tp")) return this.add(no, 1);
+      if (e.target.closest(".t4")) return this.setCount(no, +e.target.closest(".t4").dataset.n);
+      this.add(no, 1);
     });
     grid.addEventListener("contextmenu", e => { const tile = e.target.closest(".tile"); if (tile) { e.preventDefault(); this.app.showCard(tile.dataset.no); } });
     this.renderGrid();
@@ -133,14 +297,33 @@ export class DeckView {
 
   inDeck(no) { const d = this.app.deck; return (d.oshi === no ? 1 : 0) + (d.main[no] || 0) + (d.cheer[no] || 0); }
 
+  renderGuide() {
+    const g = this.el.querySelector("#dguide"); if (!g) return;
+    const d = this.app.deck, nm = count(d.main), nc = count(d.cheer);
+    const step = (ok, label, btn) => `<span class="step${ok ? " done" : ""}">${ok ? "✓" : "・"} ${esc(label)}${btn || ""}</span>`;
+    g.innerHTML = `<div class="guide">
+      ${step(!!d.oshi, t("st_oshi"), d.oshi ? "" : ` <button class="small" id="gOshi">${esc(t("showOshi"))}</button>`)}
+      ${step(nm === 50, t("st_main", nm), d.oshi && nm < 50 ? ` <button class="small" id="gFill">${esc(t("fillAuto"))}</button>` : "")}
+      ${step(nc === 20, t("st_cheer", nc), d.oshi && nc < 20 ? ` <button class="small" id="gCheer">${esc(t("cheerAuto"))}</button>` : "")}
+    </div>`;
+    const b = id => g.querySelector("#" + id);
+    if (b("gOshi")) b("gOshi").addEventListener("click", () => { this.f.type = "oshi"; this.render(); });
+    if (b("gFill")) b("gFill").addEventListener("click", () => this.fill());
+    if (b("gCheer")) b("gCheer").addEventListener("click", () => this.cheerAuto());
+    const oc = this.el.querySelector("#docwrap"); if (oc) oc.hidden = !d.oshi;
+  }
+
   renderGrid() {
     const db = this.app.db; if (!db) return;
     const grid = this.el.querySelector("#dgrid"); if (!grid) return;
-    const list = db.search(this.f);
+    this.renderGuide();
+    const list = this.list();
     this.el.querySelector("#dhint").textContent = `${t("results", list.length)}｜${t("clickAdd")}`;
     grid.innerHTML = list.slice(0, this.limit).map(c => {
       const n = this.inDeck(c.no);
-      return `<div class="tile" data-no="${esc(c.no)}" title="${esc(c.name)}">${cardImgHTML(db, c.no)}${n ? `<span class="cnt">${n}</span>` : ""}<button class="info-btn" aria-label="info">i</button></div>`;
+      const bar = c.type === "oshi" ? (n ? `<div class="tbar on"><b>✓ ${esc(t("oshiSlot"))}</b></div>` : "")
+        : `<div class="tbar${n ? " on" : ""}"><button class="tm"${n ? "" : " disabled"}>−</button><b>${n}</b><button class="tp">＋</button><button class="t4" data-n="${c.type === "cheer" ? 10 : (c.any ? n + 4 : 4)}">${c.type === "cheer" ? "10" : "4"}</button></div>`;
+      return `<div class="tile${n ? " in" : ""}" data-no="${esc(c.no)}" title="${esc(c.name)}">${cardImgHTML(db, c.no)}<button class="info-btn" aria-label="info">i</button>${bar}</div>`;
     }).join("");
     this.el.querySelector("#dmore").hidden = list.length <= this.limit;
   }
@@ -148,111 +331,187 @@ export class DeckView {
   add(no, n) {
     const db = this.app.db, c = db.get(no), d = this.app.deck;
     if (!c) return;
-    if (c.type === "oshi") d.oshi = n > 0 ? no : (d.oshi === no ? null : d.oshi);
-    else {
+    if (c.type === "oshi") {
+      const was = d.oshi;
+      d.oshi = n > 0 ? no : (d.oshi === no ? null : d.oshi);
+      if (!was && d.oshi && this.f.type === "oshi") { this.f.type = ""; this.f.oshiColor = true; this.changed(); this.render(); this.app.toast(t("afterOshi")); return; }
+    } else {
       const box = c.type === "cheer" ? d.cheer : d.main;
       box[no] = Math.max(0, (box[no] || 0) + n);
       if (!box[no]) delete box[no];
     }
-    this.renderDeck(); this.renderGrid();
+    this.changed();
+  }
+  setCount(no, n) {
+    const c = this.app.db.get(no), d = this.app.deck; if (!c || c.type === "oshi") return;
+    const box = c.type === "cheer" ? d.cheer : d.main;
+    if (n > 0) box[no] = n; else delete box[no];
+    this.changed();
+  }
+  fill() {
+    const x = fillFromOshi(this.app.db, this.app.deck);
+    if (!x) { this.app.toast(t("v_oshi")); return; }
+    this.app.deck = Object.assign(this.app.deck, { main: x.main, cheer: x.cheer });
+    this.changed(); this.app.toast(t("filled"));
+  }
+  cheerAuto() {
+    const o = this.app.deck.oshi && this.app.db.get(this.app.deck.oshi);
+    if (!o) { this.app.toast(t("v_oshi")); return; }
+    this.app.deck.cheer = autoCheer(this.app.db, o);
+    this.changed();
   }
 
   renderDeck() {
     const db = this.app.db, d = this.app.deck, pane = this.el.querySelector("#dpane");
     if (!db || !pane) return;
-    const saved = savedDecks().filter(x => (x.edition || "ja") === this.app.edition);
+    const all = savedDecks();
+    const saved = all.filter(x => (x.edition || "ja") === this.app.edition).sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
+    const cur = d.id && all.find(x => x.id === d.id);
+    const dirty = !cur || !deckEq(cur.deck, d);
+    const block = saveBlock(d);
     const row = (no, n, zone) => {
       const c = db.get(no);
       const sub = c ? (c.type === "holomem" ? `${c.bloom || ""}${c.buzz ? " Buzz" : ""} HP${c.hp || ""}` : typeLabel(c)) : "";
-      return `<li data-no="${esc(no)}" data-zone="${zone}"><span class="mini">${cardImgHTML(db, no)}</span><span class="nm"><a href="#" class="cn">${esc(c ? c.name : no)}</a><small>${esc(no)}｜${esc(sub)} ${c ? colorDots(c.color) : ""}</small></span><span class="qty"><button class="small minus">−</button><b>${n}</b><button class="small plus">＋</button></span></li>`;
+      const over = zone === "main" && c && n > (RESTRICTED[no] ?? (c.any ? 99 : 4));
+      return `<li data-no="${esc(no)}" data-zone="${zone}"${over ? ' class="overc"' : ""}><span class="mini">${cardImgHTML(db, no)}</span><span class="nm"><a href="#" class="cn">${esc(c ? c.name : no)}</a><small>${esc(no)}｜${esc(sub)} ${c ? colorDots(c.color) : ""}</small></span><span class="qty">${zone === "oshi" ? `<button class="small minus">×</button>` : `<button class="small minus">−</button><b>${n}</b><button class="small plus">＋</button>`}</span></li>`;
     };
-    const byBloom = no => { const c = db.get(no) || {}; return c.type === "holomem" ? (BLOOMS.indexOf(c.bloom) + (c.buzz ? 0.5 : 0)) : c.type === "support" ? 10 : 20; };
-    const mainList = Object.entries(d.main).sort((a, b) => byBloom(a[0]) - byBloom(b[0]) || a[0].localeCompare(b[0]));
+    const groups = GROUPS.map(([k, f]) => [k, []]);
+    for (const [no, n] of Object.entries(d.main)) {
+      const c = db.get(no) || { type: "other" };
+      const gi = GROUPS.findIndex(([, f]) => f(c));
+      groups[gi][1].push([no, n]);
+    }
+    const grpName = k => k === "support" ? t("support") : k === "other" ? t("other") : k;
+    const nm = count(d.main), nc = count(d.cheer);
     const msgs = validateDeck(db, d);
+    const savedHTML = saved.length ? saved.map(x => {
+      const o = x.deck.oshi && db.get(x.deck.oshi);
+      const ok = validateDeck(db, x.deck).length === 0;
+      return `<li data-id="${esc(x.id)}" class="${x.id === d.id ? "cur" : ""}"><span class="mini">${o ? cardImgHTML(db, o.no) : ""}</span>
+        <span class="nm"><b>${esc(x.name || t("noName"))}</b><small>${ok ? "✓" : "⚠"} ${count(x.deck.main)}/50・${count(x.deck.cheer)}/20｜${esc((x.updated || "").slice(0, 10))}</small></span>
+        <span class="qty"><button class="small sOpen">${esc(t("open"))}</button><button class="small sCopy">${esc(t("duplicate"))}</button><button class="small sRen">${esc(t("rename"))}</button><button class="small sDel">${esc(t("deleteDeck"))}</button></span></li>`;
+    }).join("") : `<li class="muted">${esc(t("noSaved"))}</li>`;
     pane.innerHTML = `
+      <details class="saved"${this.showSaved ? " open" : ""}><summary><b>${esc(t("savedDecks"))}（${saved.length}）</b></summary>
+        <div class="row wrap"><button id="sNew" class="small">＋ ${esc(t("newDeck"))}</button><button id="sExport" class="small">⬇ ${esc(t("exportFile"))}</button><button id="sImport" class="small">⬆ ${esc(t("importFile"))}</button></div>
+        <ul class="dlist slist">${savedHTML}</ul>
+      </details>
       <div class="row wrap">
         <input id="dname" placeholder="${esc(t("deckName"))}" value="${esc(d.name || "")}">
-        <button id="dsave" class="small">${esc(t("saveDeck"))}</button>
-        <button id="dnew" class="small">${esc(t("newDeck"))}</button>
+        <button id="dsave"${block ? " disabled" : ""}>${esc(cur ? t("overwrite") : t("saveDeck"))}</button>
+        ${cur ? `<button id="dsaveas" class="small"${block ? " disabled" : ""}>${esc(t("saveAs"))}</button>` : ""}
+        <span class="small ${dirty ? "ngc" : "okc"}">${esc(dirty ? t("unsaved") : t("savedMark"))}</span>
       </div>
-      <div class="row wrap">
-        <select id="dsaved"><option value="">${esc(t("savedDecks"))}（${saved.length}）</option>${saved.map(x => `<option value="${esc(x.id)}">${esc(x.name || x.id)}</option>`).join("")}</select>
-        <button id="ddel" class="small">${esc(t("deleteDeck"))}</button>
-      </div>
+      ${block ? `<div class="valid ng">⚠ ${esc(block)}</div>` : ""}
       <h3>${esc(t("oshiSlot"))}</h3>
       <ul class="dlist">${d.oshi ? row(d.oshi, 1, "oshi") : `<li class="muted">${esc(t("empty"))}</li>`}</ul>
-      <h3>${esc(t("mainDeck"))} <span class="${count(d.main) === 50 ? "okc" : "ngc"}">${count(d.main)}/50</span></h3>
-      <ul class="dlist">${mainList.map(([no, n]) => row(no, n, "main")).join("")}</ul>
-      <h3>${esc(t("cheerDeck"))} <span class="${count(d.cheer) === 20 ? "okc" : "ngc"}">${count(d.cheer)}/20</span></h3>
+      <h3>${esc(t("mainDeck"))} <span class="${nm === 50 ? "okc" : "ngc"}">${nm}/50</span>${nm > 50 ? ` <small class="ngc">（${esc(t("overBy", nm - 50))}）</small>` : ""}</h3>
+      ${groups.filter(([, l]) => l.length).map(([k, l]) => `<div class="grp">${esc(grpName(k))} <small>${l.reduce((s, [, n]) => s + n, 0)}</small></div><ul class="dlist">${l.sort((a, b) => a[0].localeCompare(b[0])).map(([no, n]) => row(no, n, "main")).join("")}</ul>`).join("") || `<p class="muted small">${esc(t("empty"))}</p>`}
+      <h3>${esc(t("cheerDeck"))} <span class="${nc === 20 ? "okc" : "ngc"}">${nc}/20</span>${nc > 20 ? ` <small class="ngc">（${esc(t("overBy", nc - 20))}）</small>` : ""}</h3>
       <ul class="dlist">${Object.entries(d.cheer).map(([no, n]) => row(no, n, "cheer")).join("")}</ul>
       <div class="valid ${msgs.length ? "ng" : "ok"}">${msgs.length ? msgs.map(m => `<div>⚠ ${esc(m)}</div>`).join("") : `✓ ${esc(t("v_ok"))}`}</div>
       <div class="row wrap">
+        <button id="dfill" class="small">${esc(t("fillAuto"))}</button>
+        <button id="dcheer" class="small">${esc(t("cheerAuto"))}</button>
+        <button id="dauto" class="small">${esc(t("autoDeck"))}</button>
+        <button id="dclear" class="small">${esc(t("clearDeck"))}</button>
+      </div>
+      <div class="row wrap">
+        <button id="ddecklog" class="small">📥 ${esc(t("fromDecklog"))}</button>
+        <button id="dimport" class="small">${esc(t("importText"))}</button>
+        <button id="dtextout" class="small">${esc(t("textList"))}</button>
         <button id="dshare" class="small">${esc(t("shareUrl"))}</button>
         <button id="dcode" class="small">${esc(t("copyCode"))}</button>
-        <button id="dimport" class="small">${esc(t("importCode"))}</button>
-        <button id="dtextout" class="small">${esc(t("textList"))}</button>
-        <button id="dauto" class="small">${esc(t("autoDeck"))}</button>
       </div>
       <div class="row wrap">
         <button id="goProb">${esc(t("useInProb"))}</button>
         <button id="goSolo">${esc(t("useInSolo"))}</button>
         <button id="goBattle">${esc(t("useInBattle"))}</button>
       </div>`;
-    const on = (id, fn) => pane.querySelector("#" + id).addEventListener("click", fn);
-    pane.querySelector("#dname").addEventListener("input", e => { d.name = e.target.value; });
+    const q = id => pane.querySelector("#" + id);
+    const on = (id, fn) => { const e = q(id); if (e) e.addEventListener("click", fn); };
+    pane.querySelector("details.saved").addEventListener("toggle", e => { this.showSaved = e.target.open; });
+    q("dname").addEventListener("input", e => { d.name = e.target.value; autosave(this.app.edition, d); });
+    q("dname").addEventListener("change", () => this.renderDeck());
     pane.querySelectorAll(".dlist li[data-no]").forEach(li => {
       const no = li.dataset.no;
       li.querySelector(".cn").addEventListener("click", e => { e.preventDefault(); this.app.showCard(no); });
       li.querySelector(".mini").addEventListener("click", () => this.app.showCard(no));
       li.querySelector(".minus").addEventListener("click", () => this.add(no, -1));
-      li.querySelector(".plus").addEventListener("click", () => this.add(no, 1));
+      const p = li.querySelector(".plus"); if (p) p.addEventListener("click", () => this.add(no, 1));
     });
-    on("dsave", () => {
+    // 保存したデッキ
+    pane.querySelectorAll(".slist li[data-id]").forEach(li => {
+      const id = li.dataset.id, x = savedDecks().find(y => y.id === id);
+      li.querySelector(".sOpen").addEventListener("click", () => {
+        if (dirty && (count(d.main) || d.oshi) && !confirm(t("confirmDiscard"))) return;
+        this.app.setDeck(Object.assign(emptyDeck(), JSON.parse(JSON.stringify(x.deck)), { id: x.id, name: x.name }));
+      });
+      li.querySelector(".sCopy").addEventListener("click", () => {
+        const c = Object.assign(emptyDeck(), JSON.parse(JSON.stringify(x.deck)), { name: (x.name || "") + " " + t("copySuffix") });
+        delete c.id; saveDeck(c, x.edition || this.app.edition, true); this.renderDeck();
+      });
+      li.querySelector(".sRen").addEventListener("click", () => {
+        const nn = prompt(t("deckName"), x.name || ""); if (nn === null) return;
+        const list = savedDecks(); const y = list.find(z => z.id === id); y.name = nn; y.deck.name = nn; writeSaved(list);
+        if (d.id === id) d.name = nn;
+        this.changed();
+      });
+      li.querySelector(".sDel").addEventListener("click", () => {
+        if (!confirm(t("confirmDelete", x.name || t("noName")))) return;
+        writeSaved(savedDecks().filter(y => y.id !== id));
+        if (d.id === id) delete d.id;
+        this.changed();
+      });
+    });
+    on("sNew", () => { if (dirty && (count(d.main) || d.oshi) && !confirm(t("confirmDiscard"))) return; this.app.setDeck(emptyDeck()); this.f.type = "oshi"; this.render(); });
+    on("sExport", () => {
       const list = savedDecks();
-      const id = d.id || ("d" + Date.now());
-      d.id = id;
-      const entry = { id, name: d.name || id, edition: this.app.edition, deck: JSON.parse(JSON.stringify(d)) };
-      const i = list.findIndex(x => x.id === id);
-      if (i >= 0) list[i] = entry; else list.push(entry);
-      writeSaved(list);
-      this.app.toast("✓ " + (d.name || id));
-      this.renderDeck();
+      download(`holoca-decks-${today()}.json`, JSON.stringify({ app: "holoca-sim", v: 1, exported: new Date().toISOString(), decks: list }, null, 1));
     });
-    on("dnew", () => { this.app.setDeck(emptyDeck()); });
-    pane.querySelector("#dsaved").addEventListener("change", e => {
-      const x = savedDecks().find(y => y.id === e.target.value);
-      if (x) this.app.setDeck(Object.assign(emptyDeck(), JSON.parse(JSON.stringify(x.deck)), { id: x.id }));
-    });
-    on("ddel", () => {
-      const sel = pane.querySelector("#dsaved").value || d.id;
-      if (!sel) return;
-      writeSaved(savedDecks().filter(x => x.id !== sel));
-      if (d.id === sel) delete d.id;
-      this.renderDeck();
-    });
+    on("sImport", () => { this.el.querySelector("#dfile").click(); });
+    const doSave = asNew => {
+      if (saveBlock(d)) { this.app.toast("✕ " + saveBlock(d)); return; }
+      if (!d.name) { const nn = prompt(t("deckName"), (d.oshi && (db.get(d.oshi) || {}).name) || ""); if (nn === null) return; d.name = nn; }
+      d.id = saveDeck(d, this.app.edition, asNew);
+      this.showSaved = true;
+      this.app.toast("✓ " + t("savedMark") + "：" + (d.name || ""));
+      this.changed();
+    };
+    on("dsave", () => doSave(false));
+    on("dsaveas", () => doSave(true));
+    on("dfill", () => this.fill());
+    on("dcheer", () => this.cheerAuto());
+    on("dclear", () => { if (!confirm(t("confirmClear"))) return; this.app.deck = Object.assign(d, { oshi: null, main: {}, cheer: {} }); this.f.type = "oshi"; this.changed(); this.render(); });
     const code = () => encodeDeck(d, this.app.edition);
     const copy = s => (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => this.app.toast(t("copied")), () => this.app.modal(`<textarea class="code" readonly>${esc(s)}</textarea>`));
     on("dshare", () => copy(location.origin + location.pathname + "#deck=" + encodeURIComponent(code())));
     on("dcode", () => copy(code()));
     on("dimport", () => {
-      this.app.modal(`<p>${esc(t("importPrompt"))}</p><textarea id="impt" class="code"></textarea><p><button id="impok">${esc(t("ok"))}</button></p>`, body => {
+      this.app.modal(`<p>${esc(t("importTextHelp"))}</p><textarea id="impt" class="code tall" placeholder="4 hSD01-003&#10;hSD01-006 x2&#10;…"></textarea><p><button id="impok">${esc(t("ok"))}</button></p>`, body => {
         body.querySelector("#impok").addEventListener("click", () => {
-          const x = decodeDeck(body.querySelector("#impt").value);
-          if (!x) { this.app.toast(t("importBad")); return; }
+          const r = parseDeckText(db, body.querySelector("#impt").value);
+          if (!r.deck.oshi && !count(r.deck.main) && !count(r.deck.cheer)) { this.app.toast(t("importBad")); return; }
           this.app.closeModal();
-          if (x.edition !== this.app.edition) { document.getElementById("edition").value = x.edition; document.getElementById("edition").dispatchEvent(new Event("change")); }
-          this.app.setDeck(Object.assign(emptyDeck(), x));
+          if (r.deck.edition && r.deck.edition !== this.app.edition) { const s = document.getElementById("edition"); s.value = r.deck.edition; s.dispatchEvent(new Event("change")); }
+          this.app.setDeck(Object.assign(emptyDeck(), r.deck, { name: r.deck.name || d.name }));
+          if (r.unknown.length) this.app.toast(t("unknownCards", r.unknown.join(", ")), 6000);
         });
       });
     });
+    on("ddecklog", () => this.decklogDialog());
     on("dtextout", () => {
       const lines = [];
-      const nm = no => (db.get(no) || {}).name || no;
-      lines.push(`# ${d.name || ""}`, `${t("oshiSlot")}: ${d.oshi ? nm(d.oshi) + " (" + d.oshi + ")" : "-"}`, "", `## ${t("mainDeck")} ${count(d.main)}`);
-      for (const [no, n] of mainList) lines.push(`${n} × ${nm(no)} (${no})`);
+      const nmf = no => (db.get(no) || {}).name || no;
+      lines.push(`# ${d.name || ""}`, `${t("oshiSlot")}: ${d.oshi ? nmf(d.oshi) + " (" + d.oshi + ")" : "-"}`, "", `## ${t("mainDeck")} ${count(d.main)}`);
+      for (const [, l] of groups) for (const [no, n] of l) lines.push(`${n} × ${nmf(no)} (${no})`);
       lines.push("", `## ${t("cheerDeck")} ${count(d.cheer)}`);
-      for (const [no, n] of Object.entries(d.cheer)) lines.push(`${n} × ${nm(no)} (${no})`);
-      this.app.modal(`<textarea class="code tall" readonly>${esc(lines.join("\n"))}</textarea>`);
+      for (const [no, n] of Object.entries(d.cheer)) lines.push(`${n} × ${nmf(no)} (${no})`);
+      const txt = lines.join("\n");
+      this.app.modal(`<textarea class="code tall" readonly>${esc(txt)}</textarea><p><button id="tcopy" class="small">${esc(t("copyText"))}</button> <button id="tsave" class="small">⬇ ${esc(t("saveTxt"))}</button></p>`, body => {
+        body.querySelector("#tcopy").addEventListener("click", () => copy(txt));
+        body.querySelector("#tsave").addEventListener("click", () => download(`${(d.name || "deck").replace(/[\\/:*?"<>|]/g, "_")}.txt`, txt, "text/plain"));
+      });
     });
     on("dauto", () => {
       const prods = [...db.products].filter(p => p.count).sort((a, b) => (a.cat === "DECKS" ? -1 : 0) - (b.cat === "DECKS" ? -1 : 0) || (b.date || "").localeCompare(a.date || ""));
@@ -267,5 +526,51 @@ export class DeckView {
     on("goProb", () => this.app.goto("prob"));
     on("goSolo", () => this.app.goto("solo"));
     on("goBattle", () => this.app.goto("battle"));
+  }
+
+  /** デッキログ（ブシナビ）のデッキを取り込む：デッキログのページ上でブックマークレットを押してもらう */
+  decklogDialog() {
+    const site = location.origin + location.pathname;
+    const bm = bookmarklet(site);
+    const host = this.app.edition === "en" ? "https://decklog-en.bushiroad.com" : "https://decklog.bushiroad.com";
+    this.app.modal(`<h3>${esc(t("fromDecklog"))}</h3>
+      <p class="small">${esc(t("dl_why"))}</p>
+      <ol class="dlsteps">
+        <li>${esc(t("dl_step1"))}<br><a class="bml" href="${esc(bm)}" onclick="return false">${esc(t("dl_bmName"))}</a>
+          <button id="bmcopy" class="small">${esc(t("dl_copy"))}</button><br><small class="muted">${esc(t("dl_mobile"))}</small></li>
+        <li>${esc(t("dl_step2"))}<br><input id="dlcode" placeholder="${esc(t("dl_code"))}" size="12"> <button id="dlopen" class="small">${esc(t("dl_open"))}</button></li>
+        <li>${esc(t("dl_step3"))}</li>
+      </ol>`, body => {
+      body.querySelector("#bmcopy").addEventListener("click", () => {
+        (navigator.clipboard ? navigator.clipboard.writeText(bm) : Promise.reject()).then(() => this.app.toast(t("copied")), () => this.app.modal(`<textarea class="code tall" readonly>${esc(bm)}</textarea>`));
+      });
+      const open = () => {
+        const code = body.querySelector("#dlcode").value.trim().replace(/^.*\/view\//, "").replace(/[^A-Za-z0-9]/g, "");
+        if (!code) return;
+        window.open(`${host}/view/${encodeURIComponent(code)}`, "_blank", "noopener");
+      };
+      body.querySelector("#dlopen").addEventListener("click", open);
+      body.querySelector("#dlcode").addEventListener("keydown", e => { if (e.key === "Enter") open(); });
+    });
+  }
+
+  readFile(input) {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      input.value = "";
+      try {
+        const n = importDeckFile(String(r.result));
+        this.showSaved = true;
+        this.app.toast(t("imported", n));
+        this.renderDeck();
+      } catch {
+        const x = parseDeckText(this.app.db, String(r.result));   // テキストのデッキリストでも読める
+        if (x.deck.oshi || count(x.deck.main)) this.app.setDeck(Object.assign(emptyDeck(), x.deck));
+        else this.app.toast(t("importBad"));
+      }
+    };
+    r.readAsText(f, "utf-8");
   }
 }

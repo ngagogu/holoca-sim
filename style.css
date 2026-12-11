@@ -63,6 +63,22 @@ textarea.code.tall { height: 50vh; }
 .tile { position: relative; cursor: pointer; }
 .tile .cimg { width: 100%; }
 .tile:hover .cimg { outline: 2px solid var(--accent); }
+.tile.in .cimg { outline: 2px solid var(--accent2); }
+.tile .tbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 3px; background: rgba(0,0,0,.6); opacity: 0; transition: opacity .15s; }
+.tile:hover .tbar, .tile .tbar.on { opacity: 1; }
+@media (hover: none) { .tile .tbar { opacity: 1; } }
+.tile .tbar b { color: #fff; font-size: 12px; min-width: 1.2em; text-align: center; }
+.tile .tbar button { padding: 1px 7px; font-size: 12px; border-radius: 6px; }
+.tile .tbar .tm { background: #5b6476; }
+.tile .tbar .t4 { background: var(--accent2); }
+.guide { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; background: rgba(31,156,240,.1); font-size: 13px; }
+.guide .step.done { color: var(--ok); }
+.grp { margin: 8px 0 2px; font-size: 12px; font-weight: bold; color: var(--muted); }
+.dlist li.overc { background: rgba(208,48,80,.12); }
+details.saved { margin-bottom: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+details.saved summary { cursor: pointer; }
+.slist li.cur { background: rgba(31,156,240,.1); }
+.slist .qty { flex-wrap: wrap; justify-content: flex-end; max-width: 170px; }
 .tile .cnt { position: absolute; right: 4px; bottom: 4px; z-index: 2; background: var(--accent2); color: #fff; border-radius: 999px; padding: 0 7px; font-weight: bold; }
 .tile .info-btn { position: absolute; top: 3px; right: 3px; z-index: 2; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: 11px; background: rgba(0,0,0,.55); }
 .dlist { list-style: none; padding: 0; margin: 0; }
@@ -195,3 +211,6 @@ details.rates { margin-top: 14px; }
   header.top { position: static; }
   .deckpane, .side { position: static; max-height: none; }
 }
+
+.dlsteps li { margin: 8px 0; }
+a.bml { display: inline-block; margin: 6px 0; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: #fff; text-decoration: none; font-weight: bold; cursor: grab; }

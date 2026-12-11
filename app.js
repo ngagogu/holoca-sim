@@ -96,10 +96,16 @@ function init() {
   if (q === "ja" || q === "en") ed = q;
   if (m) {
     const d = decodeDeck(decodeURIComponent(m[1]));
-    if (d) { App.deck = d; if (d.edition) ed = d.edition; }
+    if (d) { App.deck = d; App._deckFromHash = true; if (d.edition) ed = d.edition; }
   }
   const tabQ = new URLSearchParams(location.search).get("tab");
-  loadEdition(ed === "en" ? "en" : "ja").then(() => { if (tabQ && App.views[tabQ]) App.goto(tabQ); });
+  loadEdition(ed === "en" ? "en" : "ja").then(() => {
+    if (tabQ && App.views[tabQ]) App.goto(tabQ);
+    if (m) {   // 読み込んだら URL からデッキを外す（再読み込みで作業中のデッキを上書きしないため）
+      try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&]ed=(ja|en)/, "").replace(/^&/, "?")); } catch {}
+      if (App.db) { App.views.deck.changed(); App.toast(t("fromHash"), 5000); }
+    }
+  });
 }
 
 window.holocaApp = App;   // 動作確認・デバッグ用
