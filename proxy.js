@@ -70,14 +70,27 @@ export async function exportProxies(ed) {
 export async function importProxies(ed, data) {
   if (!data || !Array.isArray(data.cards)) return 0;
   const list = loadProxies(ed);
+  let imgFail = 0;
   for (const c of data.cards) {
     if (!c || !c.no) continue;
     const i = list.findIndex(x => x.no === c.no);
     if (i >= 0) list[i] = c; else list.push(c);
-    if (data.images && data.images[c.no]) await putImage(ed, c.no, data.images[c.no]);
+    // 画像の保存に失敗しても（プライベートブラウズなど）カードは取り込む
+    if (data.images && data.images[c.no]) { try { await putImage(ed, c.no, data.images[c.no]); } catch { imgFail++; } }
   }
   saveProxies(ed, list);
+  importProxies.imgFail = imgFail;
   return data.cards.length;
+}
+
+/** ファイルの中身（テキスト）からプロキシのデータを読む。BOM・前後の空白・余計な文字に強くする */
+export function parseProxyFile(text) {
+  let s = String(text || "").replace(/^\uFEFF/, "").trim();
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a > 0 || (b >= 0 && b < s.length - 1)) s = s.slice(a, b + 1);
+  const data = JSON.parse(s);
+  if (!data || !Array.isArray(data.cards)) throw new Error("not proxy");
+  return data;
 }
 
 // ------------------------------------------------------------ 画面：一覧
@@ -93,8 +106,9 @@ export function openProxyManager(app, onChange) {
       <button id="pxNew">＋ ${esc(t("proxyNew"))}</button>
       <button id="pxExp" class="small">⬇ ${esc(t("proxyExport"))}</button>
       <button id="pxImp" class="small">⬆ ${esc(t("proxyImport"))}</button>
-      <input id="pxFile" type="file" accept=".json,application/json" hidden>
+      <input id="pxFile" type="file" hidden>
     </div>
+    <details class="pxhow small"><summary>📱 ${esc(t("pxHowTitle"))}</summary><ol>${t("pxHow").map(x => `<li>${esc(x)}</li>`).join("")}</ol></details>
     <ul class="dlist pxlist">${list.length ? list.map(c => `<li data-no="${esc(c.no)}"><span class="mini">${on ? cardImgHTML(db, c.no) : ""}</span>
       <span class="nm"><b>${esc(c.name || "")}</b><small>${esc(c.no)}｜${esc(typeLabel(c))} ${colorDots(c.color)}${official.has(c.no) ? `｜<span class="okc">${esc(t("proxyOfficial"))}</span>` : ""}</small></span>
       <span class="qty"><button class="small pxEdit">${esc(t("edit"))}</button><button class="small pxCopy">${esc(t("duplicate"))}</button><button class="small pxDel">${esc(t("deleteDeck"))}</button></span></li>`).join("") : `<li class="muted">${esc(t("proxyNone"))}</li>`}</ul>`, body => {
@@ -111,14 +125,24 @@ export function openProxyManager(app, onChange) {
     q("#pxImp").addEventListener("click", () => q("#pxFile").click());
     q("#pxFile").addEventListener("change", e => {
       const f = e.target.files[0]; if (!f) return;
+      e.target.value = "";
+      app.toast(t("pxReading"), 20000);
       const r = new FileReader();
+      r.onerror = () => app.toast("✕ " + t("pxBad"), 6000);
       r.onload = async () => {
+        let data;
+        try { data = parseProxyFile(r.result); }
+        catch { app.toast("✕ " + t("pxBad") + (f.name ? `\n（${f.name}）` : ""), 6000); return; }
         try {
-          const n = await importProxies(ed, JSON.parse(String(r.result)));
+          // ファイルに書かれた版（日本語版・英語版）に取り込む
+          const ted = data.edition === "en" || data.edition === "ja" ? data.edition : ed;
+          const n = await importProxies(ted, data);
           if (n) setProxyOn(true);
-          app.toast(t("proxyImported", n)); await onChange(); openProxyManager(app, onChange);
-        }
-        catch { app.toast(t("importBad")); }
+          let msg = t("proxyImported", n);
+          if (ted !== ed) msg += "\n" + t("pxOtherEd", ted === "ja" ? t("edJa") : t("edEn"));
+          if (importProxies.imgFail) msg += "\n⚠ " + t("pxImgFail", importProxies.imgFail);
+          app.toast(msg, 6000); await onChange(); openProxyManager(app, onChange);
+        } catch (err) { app.toast("✕ " + t("pxSaveFail") + "\n" + (err && err.message || ""), 6000); }
       };
       r.readAsText(f, "utf-8");
     });

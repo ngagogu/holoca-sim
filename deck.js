@@ -284,7 +284,7 @@ export class DeckView {
       <div class="pane deckpane" id="dpane"></div>
     </div>
     <div class="msum" id="msum"></div>
-    <input id="dfile" type="file" accept=".json,application/json,.txt,text/plain" hidden>`;
+    <input id="dfile" type="file" hidden>`;
     const on = (id, ev, fn) => this.el.querySelector("#" + id).addEventListener(ev, fn);
     let timer;
     on("dq", "input", e => { clearTimeout(timer); timer = setTimeout(() => { this.f.q = e.target.value; this.limit = PAGE; this.renderGrid(); }, 200); });
@@ -423,28 +423,46 @@ export class DeckView {
     }
     const grpName = k => k === "support" ? t("support") : k === "other" ? t("other") : k;
     const msgs = validateDeck(db, d);
-    const savedHTML = saved.length ? saved.map(x => {
+    const sq = (this.sq || "").trim().toLowerCase();
+    const shown = sq ? saved.filter(x => {
+      const o = x.deck.oshi && db.get(x.deck.oshi);
+      return (x.name || "").toLowerCase().includes(sq) || (o && o.name.toLowerCase().includes(sq));
+    }) : saved;
+    const when = iso => { const dt = new Date(iso || 0); if (isNaN(dt)) return ""; const p2 = n => String(n).padStart(2, "0"); return `${dt.getFullYear() === new Date().getFullYear() ? "" : dt.getFullYear() + "/"}${dt.getMonth() + 1}/${dt.getDate()} ${p2(dt.getHours())}:${p2(dt.getMinutes())}`; };
+    const savedHTML = shown.length ? shown.map(x => {
       const o = x.deck.oshi && db.get(x.deck.oshi);
       const ok = validateDeck(db, x.deck).length === 0;
-      return `<li data-id="${esc(x.id)}" class="${x.id === d.id ? "cur" : ""}"><span class="mini">${o ? cardImgHTML(db, o.no) : ""}</span>
-        <span class="nm"><b>${esc(x.name || t("noName"))}</b><small>${ok ? "✓" : "⚠"} ${count(x.deck.main)}/50・${count(x.deck.cheer)}/20｜${esc((x.updated || "").slice(0, 10))}</small></span>
-        <span class="qty"><button class="small sOpen">${esc(t("open"))}</button><button class="small sCopy">${esc(t("duplicate"))}</button><button class="small sRen">${esc(t("rename"))}</button><button class="small sDel">${esc(t("deleteDeck"))}</button></span></li>`;
-    }).join("") : `<li class="muted">${esc(t("noSaved"))}</li>`;
+      const isCur = x.id === d.id;
+      return `<li data-id="${esc(x.id)}" class="sv${isCur ? " cur" : ""}">
+        <button type="button" class="sOpen" title="${esc(isCur ? t("editing") : t("openDeck"))}"><span class="mini">${o ? cardImgHTML(db, o.no) : ""}</span>
+          <span class="nm"><b>${esc(x.name || t("noName"))}</b><small>${esc(t("oshiSlot"))}：${esc(o ? o.name : "—")}</small>
+          <small><span class="${ok ? "okc" : "ngc"}">${ok ? "✓" : "⚠"} ${count(x.deck.main)}/50・${esc(t("cheer"))}${count(x.deck.cheer)}/20</span>｜${esc(when(x.updated))}</small></span>
+          ${isCur ? `<span class="svtag">${esc(t("editing"))}${dirty ? "＊" : ""}</span>` : `<span class="svgo">${esc(t("open"))} ›</span>`}</button>
+        <details class="dd smore"><summary title="${esc(t("more"))}">⋯</summary><div class="ddm">
+          <button type="button" class="sCopy">📄 ${esc(t("duplicate"))}</button><button type="button" class="sRen">✏️ ${esc(t("rename"))}</button><hr><button type="button" class="sDel danger">🗑 ${esc(t("deleteDeck"))}</button></div></details></li>`;
+    }).join("") : `<li class="muted sempty">${esc(saved.length ? t("noMatch") : t("noSaved"))}</li>`;
+    const status = !cur ? (nm || d.oshi ? `<span class="ngc">● ${esc(t("notSavedYet"))}</span>` : `<span class="muted">${esc(t("newDeckHint"))}</span>`)
+      : dirty ? `<span class="ngc">● ${esc(t("changedUnsaved"))}</span>` : `<span class="okc">✓ ${esc(t("savedMark"))}</span>`;
     const ms = this.el.querySelector("#msum");
     if (ms) ms.innerHTML = `<span>${d.oshi ? "✓" : "・"}${esc(t("oshiSlot"))}</span><b class="${nm === 50 ? "" : "warnc"}">${nm}/50</b><span>${esc(t("cheer"))} ${nc}/20</span><span class="sp"></span>${dirty && (nm || d.oshi) ? `<small>${esc(t("unsaved"))}</small>` : ""}<button class="small">${esc(t("showDeck"))}</button>`;
     pane.innerHTML = `
       <button class="small msum-close" id="pclose">✕ ${esc(t("close"))}</button>
-      <details class="saved"${this.showSaved ? " open" : ""}><summary><b>${esc(t("savedDecks"))}（${saved.length}）</b></summary>
-        <div class="row wrap"><button id="sNew" class="small">＋ ${esc(t("newDeck"))}</button><button id="sExport" class="small">⬇ ${esc(t("exportFile"))}</button><button id="sImport" class="small">⬆ ${esc(t("importFile"))}</button></div>
-        <ul class="dlist slist">${savedHTML}</ul>
+      <details class="saved"${this.showSaved ? " open" : ""}><summary><b>📚 ${esc(t("savedDecks"))}</b> <span class="cnt">${saved.length}</span>${cur ? `<span class="small muted sumcur">｜${esc(t("editing"))}：${esc(cur.name || t("noName"))}</span>` : ""}</summary>
+        <div class="stools"><button id="sNew" type="button">＋ ${esc(t("newDeck"))}</button>
+          ${saved.length >= 5 ? `<input id="sq" type="search" placeholder="🔍 ${esc(t("searchDecks"))}" value="${esc(this.sq || "")}">` : `<span class="sp"></span>`}
+          <details class="dd sbk"><summary>💾 ${esc(t("backup"))}</summary><div class="ddm">
+            <button type="button" id="sExport">⬇ ${esc(t("exportFile"))}</button><button type="button" id="sImport">⬆ ${esc(t("importFile"))}</button></div></details></div>
+        <ul class="slist2">${savedHTML}</ul>
       </details>
-      <div class="row wrap">
-        <input id="dname" placeholder="${esc(t("deckName"))}" value="${esc(d.name || "")}">
-        <button id="dsave"${block ? " disabled" : ""}>${esc(cur ? t("overwrite") : t("saveDeck"))}</button>
-        ${cur ? `<button id="dsaveas" class="small"${block ? " disabled" : ""}>${esc(t("saveAs"))}</button>` : ""}
-        <span class="small ${dirty ? "ngc" : "okc"}">${esc(dirty ? t("unsaved") : t("savedMark"))}</span>
+      <div class="curbox">
+        <div class="curhd"><b>✏️ ${esc(t("editingDeck"))}</b>${status}</div>
+        <div class="currow">
+          <input id="dname" placeholder="${esc(t("deckName"))}" value="${esc(d.name || "")}">
+          <button id="dsave"${block ? " disabled" : ""}>${esc(cur ? t("overwrite") : t("saveDeck"))}</button>
+          ${cur ? `<button id="dsaveas" class="ghostb"${block ? " disabled" : ""}>${esc(t("saveAs"))}</button>` : ""}
+        </div>
+        ${block ? `<div class="valid ng">⚠ ${esc(block)}</div>` : ""}
       </div>
-      ${block ? `<div class="valid ng">⚠ ${esc(block)}</div>` : ""}
       <h3>${esc(t("oshiSlot"))}</h3>
       <ul class="dlist">${d.oshi ? row(d.oshi, 1, "oshi") : `<li class="muted">${esc(t("empty"))}</li>`}</ul>
       <h3>${esc(t("mainDeck"))} <span class="${nm === 50 ? "okc" : "ngc"}">${nm}/50</span>${nm > 50 ? ` <small class="ngc">（${esc(t("overBy", nm - 50))}）</small>` : ""}</h3>
@@ -479,7 +497,22 @@ export class DeckView {
       dd.addEventListener("toggle", () => { if (dd.open) dds.forEach(o => { if (o !== dd) o.open = false; }); });
       dd.querySelector(".ddm").addEventListener("click", e => { if (e.target.closest("button")) dd.open = false; });
     });
-    pane.querySelector("details.saved").addEventListener("toggle", e => { this.showSaved = e.target.open; });
+    pane.querySelector("details.saved").addEventListener("toggle", e => { if (e.target.classList.contains("saved")) this.showSaved = e.target.open; });
+    const sqi = q("sq");
+    if (sqi) sqi.addEventListener("input", e => {
+      this.sq = e.target.value; const pos = e.target.selectionStart;
+      this.renderDeck(); const n = this.el.querySelector("#sq"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} }
+    });
+    // 「⋯」「バックアップ」のメニュー：1つだけ開く・外を押したら閉じる
+    const menus = [...pane.querySelectorAll("details.smore, details.sbk")];
+    menus.forEach(m => {
+      m.addEventListener("toggle", () => { if (m.open) menus.forEach(o => { if (o !== m) o.open = false; }); });
+      m.querySelector(".ddm").addEventListener("click", e => { if (e.target.closest("button")) m.open = false; });
+    });
+    if (!this._closeMenus) {
+      this._closeMenus = e => { if (!e.target.closest("details.smore, details.sbk")) this.el.querySelectorAll("details.smore[open], details.sbk[open]").forEach(m => { m.open = false; }); };
+      document.addEventListener("click", this._closeMenus);
+    }
     q("dname").addEventListener("input", e => { d.name = e.target.value; autosave(this.app.edition, d); });
     q("dname").addEventListener("change", () => this.renderDeck());
     pane.querySelectorAll(".dlist li[data-no]").forEach(li => {
@@ -490,15 +523,16 @@ export class DeckView {
       const p = li.querySelector(".plus"); if (p) p.addEventListener("click", () => this.add(no, 1));
     });
     // 保存したデッキ
-    pane.querySelectorAll(".slist li[data-id]").forEach(li => {
+    pane.querySelectorAll(".slist2 li[data-id]").forEach(li => {
       const id = li.dataset.id, x = savedDecks().find(y => y.id === id);
       li.querySelector(".sOpen").addEventListener("click", () => {
+        if (id === d.id) { this.app.toast(t("alreadyEditing")); return; }
         if (dirty && (count(d.main) || d.oshi) && !confirm(t("confirmDiscard"))) return;
         this.app.setDeck(Object.assign(emptyDeck(), JSON.parse(JSON.stringify(x.deck)), { id: x.id, name: x.name }));
       });
       li.querySelector(".sCopy").addEventListener("click", () => {
         const c = Object.assign(emptyDeck(), JSON.parse(JSON.stringify(x.deck)), { name: (x.name || "") + " " + t("copySuffix") });
-        delete c.id; saveDeck(c, x.edition || this.app.edition, true); this.renderDeck();
+        delete c.id; saveDeck(c, x.edition || this.app.edition, true); this.renderDeck(); this.app.toast("✓ " + t("duplicated"));
       });
       li.querySelector(".sRen").addEventListener("click", () => {
         const nn = prompt(t("deckName"), x.name || ""); if (nn === null) return;

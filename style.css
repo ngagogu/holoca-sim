@@ -552,3 +552,53 @@ label.blk-l textarea { width: 100%; }
 .fxask button{min-width:4.5em}
 .fxb{display:inline-block;text-align:left}
 .fxt{display:inline-block;margin-top:2px;padding:3px 6px;border-radius:6px;background:#f59e0b22;font-size:.92em}
+
+/* ---- 保存したデッキ ---- */
+details.saved > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+details.saved .cnt { display: inline-block; min-width: 1.6em; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 12px; text-align: center; }
+details.saved .sumcur { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.stools { display: flex; align-items: center; gap: 6px; margin: 8px 0 6px; }
+.stools #sNew { background: var(--accent); color: #fff; font-weight: 600; }
+.stools #sq { flex: 1; min-width: 0; }
+.stools .sp { flex: 1; }
+.stools .sbk .ddm { left: auto; right: 0; min-width: 230px; }
+.slist2 { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.slist2 li.sv { position: relative; display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; background: var(--pane); }
+.slist2 li.sv.cur { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: rgba(31,156,240,.08); }
+.slist2 .sOpen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: transparent; color: var(--fg); text-align: left; border-radius: 10px 0 0 10px; }
+.slist2 .sOpen:hover { background: rgba(31,156,240,.1); }
+.slist2 .mini { flex: none; width: 40px; }
+.slist2 .mini img, .slist2 .mini .cimg { width: 40px; height: auto; border-radius: 4px; }
+.slist2 .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.slist2 .nm b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slist2 .nm small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slist2 .svtag { flex: none; padding: 2px 8px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; }
+.slist2 .svgo { flex: none; font-size: 12px; color: var(--accent); font-weight: 600; }
+.slist2 .smore { flex: none; display: flex; }
+.slist2 .smore > summary { display: flex; align-items: center; justify-content: center; width: 40px; padding: 0; border-radius: 0 10px 10px 0; background: transparent; color: var(--fg); font-size: 20px; border-left: 1px solid var(--line); }
+.slist2 .smore > summary::after { content: ""; }
+.slist2 .smore[open] > summary { background: rgba(31,156,240,.15); }
+.slist2 .smore .ddm { left: auto; right: 0; min-width: 160px; }
+.slist2 .sempty { padding: 10px; text-align: center; }
+.curbox { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(127,127,127,.06); }
+.curhd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 6px; }
+.curhd span { font-size: 12px; }
+.currow { display: flex; gap: 6px; align-items: center; }
+.currow #dname { flex: 1; min-width: 0; }
+.currow button { flex: none; }
+.ghostb { background: transparent !important; color: var(--accent) !important; border: 1px solid var(--accent) !important; }
+@media (pointer: coarse) { .slist2 .sOpen { min-height: 52px; } .slist2 .smore > summary { width: 46px; } }
+
+/* ---- 対戦の中のサブタブ（対戦・一人回し・デッキ構築） ---- */
+.subtabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--pane); }
+.subtabs[hidden] { display: none; }
+.subtabs button { flex: 1; background: transparent; color: var(--fg); border-radius: 9px; padding: 7px 6px; font-weight: 600; }
+.subtabs button.on { background: var(--accent); color: #fff; }
+@media (max-width: 699px) { .subtabs { position: sticky; top: 0; z-index: 35; margin-bottom: 8px; } .subtabs button { padding: 8px 2px; font-size: 13px; } }
+.pxhow { margin: 4px 0 8px; padding: 6px 8px; border-radius: 8px; background: rgba(31,156,240,.08); text-align: left; }
+.pxhow summary { cursor: pointer; font-weight: 600; }
+.pxhow ol { margin: 6px 0 0; padding-left: 1.4em; }
+.pxhow li { margin: 2px 0; }
+.stools { flex-wrap: wrap; }
+.stools #sq { order: 3; flex: 1 1 100%; }
+.stools .sbk { margin-left: auto; }

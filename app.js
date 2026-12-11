@@ -9,13 +9,15 @@ import { applyProxies } from "./proxy.js";
 import { openBugReport } from "./bugreport.js";
 
 const $ = id => document.getElementById(id);
+const PLAY = ["battle", "solo", "deck"];
 
 export const App = {
   edition: "ja",
   db: null,
   deck: emptyDeck(),
   views: {},
-  tab: "deck",
+  tab: "pack",
+  lastPlay: "battle",
   showCard(no) {
     if (!this.db) return;
     $("modalBody").innerHTML = cardDetailHTML(this.db, no);
@@ -35,9 +37,16 @@ export const App = {
     this._tt = setTimeout(() => { el.hidden = true; }, ms);
   },
   goto(tab) {
+    // 「対戦」の中に 対戦・一人回し・デッキ構築 がある
+    if (tab === "play") tab = this.lastPlay || "battle";
+    const inPlay = PLAY.includes(tab);
+    if (inPlay) { this.lastPlay = tab; try { localStorage.setItem("hs.play", tab); } catch {} }
     this.tab = tab;
     document.body.style.overflow = "";
-    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (inPlay ? "play" : tab)));
+    $("subtabs").hidden = !inPlay;
+    document.querySelectorAll("#subtabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    window.scrollTo(0, 0);
     for (const k of Object.keys(this.views)) $("view-" + k).hidden = k !== tab;
     const v = this.views[tab];
     if (v && v.show) v.show();
@@ -55,7 +64,8 @@ export const App = {
 function applyTexts() {
   document.documentElement.lang = lang();
   $("appTitle").textContent = t("appTitle");
-  for (const id of ["tabDeck", "tabPack", "tabProb", "tabSolo", "tabBattle"]) $(id).innerHTML = `<span class="tl">${esc(t(id))}</span><span class="ts">${esc(t(id + "S"))}</span>`;
+  for (const id of ["tabPack", "tabProb", "tabPlay"]) $(id).innerHTML = `<span class="tl">${esc(t(id))}</span><span class="ts">${esc(t(id + "S"))}</span>`;
+  for (const id of ["subBattle", "subSolo", "subDeck"]) $(id).textContent = t(id);
   $("edLbl").textContent = t("edition") + " ";
   $("edition").options[0].textContent = t("edJa");
   $("edition").options[1].textContent = t("edEn");
@@ -95,7 +105,8 @@ function init() {
     solo: new BoardView($("view-solo"), App, "solo"),
     battle: new BoardView($("view-battle"), App, "battle"),
   };
-  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => App.goto(b.dataset.tab)));
+  document.querySelectorAll("#tabs button, #subtabs button").forEach(b => b.addEventListener("click", () => App.goto(b.dataset.tab)));
+  try { const lp = localStorage.getItem("hs.play"); if (PLAY.includes(lp)) App.lastPlay = lp; } catch {}
   $("edition").addEventListener("change", e => loadEdition(e.target.value));
   $("bugBtn").addEventListener("click", () => openBugReport(App));
   $("bugLink").addEventListener("click", e => { e.preventDefault(); openBugReport(App); });
@@ -116,7 +127,9 @@ function init() {
   }
   const tabQ = new URLSearchParams(location.search).get("tab");
   loadEdition(ed === "en" ? "en" : "ja").then(() => {
-    if (tabQ && App.views[tabQ]) App.goto(tabQ);
+    if (tabQ && (App.views[tabQ] || tabQ === "play")) App.goto(tabQ);
+    else if (m) App.goto("deck");
+    else App.goto("pack");
     if (m) {   // 読み込んだら URL からデッキを外す（再読み込みで作業中のデッキを上書きしないため）
       try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&]ed=(ja|en)/, "").replace(/^&/, "?")); } catch {}
       if (App.db) { App.views.deck.changed(); App.toast(t("fromHash"), 5000); }

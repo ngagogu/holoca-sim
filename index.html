@@ -12,11 +12,9 @@
 <header class="top">
   <h1 id="appTitle">ホロカ シミュレーター</h1>
   <nav id="tabs" class="tabs">
-    <button data-tab="deck" class="on" id="tabDeck"></button>
-    <button data-tab="pack" id="tabPack"></button>
+    <button data-tab="pack" class="on" id="tabPack"></button>
     <button data-tab="prob" id="tabProb"></button>
-    <button data-tab="solo" id="tabSolo"></button>
-    <button data-tab="battle" id="tabBattle"></button>
+    <button data-tab="play" id="tabPlay"></button>
   </nav>
   <div class="hdr-r">
     <label><span id="edLbl"></span>
@@ -28,8 +26,13 @@
 </header>
 <main>
   <div id="status" class="status"></div>
-  <section id="view-deck" class="view"></section>
-  <section id="view-pack" class="view" hidden></section>
+  <nav id="subtabs" class="subtabs" hidden>
+    <button data-tab="battle" id="subBattle"></button>
+    <button data-tab="solo" id="subSolo"></button>
+    <button data-tab="deck" id="subDeck"></button>
+  </nav>
+  <section id="view-pack" class="view"></section>
+  <section id="view-deck" class="view" hidden></section>
   <section id="view-prob" class="view" hidden></section>
   <section id="view-solo" class="view" hidden></section>
   <section id="view-battle" class="view" hidden></section>

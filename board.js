@@ -87,7 +87,7 @@ export class BoardView {
     const battle = this.mode === "battle";
     this.el.innerHTML = `<div class="setup-box">
       <h2>${esc(battle ? t("battleTitle") : t("soloTitle"))}</h2>
-      <div class="row wrap"><label>${esc(battle ? t("player1") : t("pickDeck"))} ${deckSel("s0", c.d0)}</label></div>${issues(c.d0)}
+      <div class="row wrap"><label>${esc(battle ? t("player1") : t("pickDeck"))} ${deckSel("s0", c.d0)}</label><button id="sgoDeck" class="small">${esc(t("goDeck"))}</button></div>${issues(c.d0)}
       ${battle ? `<div class="row wrap"><label>${esc(t("player2"))} ${deckSel("s1", c.d1)}</label></div>${issues(c.d1)}
       <div class="row wrap">
         <label class="chk"><input type="radio" name="opp" value="cpu"${c.cpu ? " checked" : ""}>${esc(t("vsCpu"))}</label>
@@ -112,6 +112,7 @@ export class BoardView {
     q("#sundo").addEventListener("change", e => this.setUndo(e.target.checked));
     q("#sfx").addEventListener("change", e => { c.fx = e.target.checked; try { localStorage.setItem("hs.fx", c.fx ? "1" : "0"); } catch {} this.renderSetup(); });
     q("#sstart").addEventListener("click", () => this.start());
+    q("#sgoDeck").addEventListener("click", () => this.app.goto("deck"));
   }
   start() {
     const c = this.cfg, battle = this.mode === "battle";
