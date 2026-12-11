@@ -224,7 +224,7 @@ const GROUPS = [["Debut", c => c.type === "holomem" && c.bloom === "Debut"], ["1
 export class DeckView {
   constructor(el, app) {
     this.el = el; this.app = app;
-    this.f = { q: "", type: "", color: "", bloom: "", set: "", text: false, oshiColor: true };
+    this.f = { q: "", kind: "", bloom: "", lim: "", sub: "", color: "", set: "", text: false, oshiColor: true };
     this.limit = PAGE;
     this.showSaved = false;
   }
@@ -232,12 +232,12 @@ export class DeckView {
     this.limit = PAGE;
     if (this.app._deckFromHash) this.app._deckFromHash = false;
     else this.app.deck = Object.assign(emptyDeck(), autoload(this.app.edition) || {});
-    if (!this.app.deck.oshi) this.f.type = "oshi";
+    if (!this.app.deck.oshi) this.f.kind = "oshi";
     this.render();
   }
   onLang() { this.render(); }
   onDeck() {
-    if (this.app.deck.oshi && this.f.type === "oshi") { this.f.type = ""; autosave(this.app.edition, this.app.deck); this.render(); return; }
+    if (this.app.deck.oshi && this.f.kind === "oshi") { this.f.kind = ""; autosave(this.app.edition, this.app.deck); this.render(); return; }
     this.changed();
   }
   show() { this.renderDeck(); }
@@ -246,9 +246,16 @@ export class DeckView {
   oshiCols() { const o = this.app.deck.oshi && this.app.db.get(this.app.deck.oshi); return o ? new Set(o.color || []) : null; }
   list() {
     const db = this.app.db;
-    let list = db.search(this.f);
+    const f = this.f;
+    let list = db.search({ q: f.q, color: f.color, set: f.set, text: f.text });
+    if (f.kind) list = list.filter(c => c.type === f.kind);
+    if (f.kind === "holomem" && f.bloom) list = list.filter(c => f.bloom === "buzz" ? c.buzz : c.bloom === f.bloom && !(f.bloom === "1st" && c.buzz && false));
+    if (f.kind === "support") {
+      if (f.lim) list = list.filter(c => f.lim === "limited" ? c.limited : !c.limited);
+      if (f.sub) list = list.filter(c => c.sub === f.sub);
+    }
     const cols = this.f.oshiColor && this.oshiCols();
-    if (cols && cols.size && this.f.type !== "oshi") list = list.filter(c => c.type === "oshi" || !(c.color || []).length || (c.color || []).some(x => cols.has(x)));
+    if (cols && cols.size && this.f.kind !== "oshi") list = list.filter(c => c.type === "oshi" || !(c.color || []).length || (c.color || []).some(x => cols.has(x)));
     return list;
   }
 
@@ -256,19 +263,16 @@ export class DeckView {
     const db = this.app.db;
     if (!db) { this.el.innerHTML = ""; return; }
     const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`;
-    const types = [["", t("allTypes")], ["oshi", t("oshi")], ["holomem", t("holomem")], ["buzz", t("buzz")], ["support", t("support")],
-      ...["item", "event", "tool", "mascot", "fan", "staff"].map(s => ["sub_" + s, "　" + t("sub_" + s)]), ["cheer", t("cheer")]];
     const prods = [...db.products].filter(p => p.count).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     this.el.innerHTML = `
     <div class="deckwrap">
       <div class="pane search">
         <div id="dguide"></div>
+        <div class="segs" id="dsegs"></div>
         <div class="filters">
           <input id="dq" type="search" placeholder="${esc(t("search"))}" value="${esc(this.f.q)}">
           <label class="chk"><input id="dtext" type="checkbox"${this.f.text ? " checked" : ""}>${esc(t("textSearch"))}</label>
-          <select id="dtype">${types.map(([v, l]) => opt(v, l, this.f.type)).join("")}</select>
           <select id="dcolor">${opt("", t("allColors"), this.f.color)}${COLORS.map(c => opt(c, t(c), this.f.color)).join("")}${opt("colorless", t("colorless"), this.f.color)}</select>
-          <select id="dbloom">${opt("", t("allBloom"), this.f.bloom)}${BLOOMS.map(b => opt(b, b, this.f.bloom)).join("")}</select>
           <select id="dset">${opt("", t("allSets"), this.f.set)}${prods.map(p => opt(p.code, prodLabel(p), this.f.set)).join("")}</select>
           <span class="pxctl"><label class="chk"><input id="dpx" type="checkbox"${proxyOn() ? " checked" : ""}>${esc(t("proxyShort"))}</label><button id="dpxm" class="small">${esc(t("proxyManage"))}</button></span>
           <label class="chk" id="docwrap"><input id="doc" type="checkbox"${this.f.oshiColor ? " checked" : ""}>${esc(t("oshiColorOnly"))}</label>
@@ -286,8 +290,16 @@ export class DeckView {
     on("dq", "input", e => { clearTimeout(timer); timer = setTimeout(() => { this.f.q = e.target.value; this.limit = PAGE; this.renderGrid(); }, 200); });
     on("dtext", "change", e => { this.f.text = e.target.checked; this.renderGrid(); });
     on("doc", "change", e => { this.f.oshiColor = e.target.checked; this.renderGrid(); });
-    for (const [id, k] of [["dtype", "type"], ["dcolor", "color"], ["dbloom", "bloom"], ["dset", "set"]]) on(id, "change", e => { this.f[k] = e.target.value; this.limit = PAGE; this.renderGrid(); });
+    for (const [id, k] of [["dcolor", "color"], ["dset", "set"]]) on(id, "change", e => { this.f[k] = e.target.value; this.limit = PAGE; this.renderGrid(); });
     on("dmore", "click", () => { this.limit += PAGE; this.renderGrid(); });
+    on("dsegs", "click", e => {
+      const b = e.target.closest("button[data-k]"); if (!b) return;
+      const k = b.dataset.k, v = b.dataset.v;
+      if (k === "kind") { this.f.kind = v; this.f.bloom = ""; this.f.lim = ""; this.f.sub = ""; }
+      else this.f[k] = this.f[k] === v && v ? "" : v;
+      this.limit = PAGE; this.renderSegs(); this.renderGrid();
+    });
+    this.renderSegs();
     on("dfile", "change", e => this.readFile(e.target));
     on("dpx", "change", async e => { setProxyOn(e.target.checked); const sk = await this.app.refreshProxies(); if (sk.length) this.app.toast(t("proxySkipped", sk.join(", ")), 6000); });
     on("dpxm", "click", () => openProxyManager(this.app, () => this.app.refreshProxies()));
@@ -308,6 +320,20 @@ export class DeckView {
     this.renderDeck();
   }
 
+  /** 種類の切り替えボタン（推し／ホロメン／サポート／エール と、その中の分け方） */
+  renderSegs() {
+    const el = this.el.querySelector("#dsegs"); if (!el) return;
+    const f = this.f;
+    const seg = (k, v, label, cur) => `<button type="button" class="seg${cur === v ? " on" : ""}" data-k="${k}" data-v="${esc(v)}">${esc(label)}</button>`;
+    let h = `<div class="segrow main">${[["", t("segAll")], ["oshi", t("oshi")], ["holomem", t("holomem")], ["support", t("support")], ["cheer", t("cheer")]].map(([v, l]) => seg("kind", v, l, f.kind)).join("")}</div>`;
+    if (f.kind === "holomem") h += `<div class="segrow">${[["", t("segAll")], ...BLOOMS.map(b => [b, b]), ["buzz", "Buzz"]].map(([v, l]) => seg("bloom", v, l, f.bloom)).join("")}</div>`;
+    if (f.kind === "support") {
+      h += `<div class="segrow">${[["", t("segAll")], ["normal", t("segNormal")], ["limited", "LIMITED"]].map(([v, l]) => seg("lim", v, l, f.lim)).join("")}</div>`;
+      h += `<div class="segrow">${[["", t("segAllSub")], ...["staff", "item", "event", "tool", "mascot", "fan"].map(x => [x, t("sub_" + x)])].map(([v, l]) => seg("sub", v, l, f.sub)).join("")}</div>`;
+    }
+    el.innerHTML = h;
+  }
+
   inDeck(no) { const d = this.app.deck; return (d.oshi === no ? 1 : 0) + (d.main[no] || 0) + (d.cheer[no] || 0); }
 
   renderGuide() {
@@ -320,7 +346,7 @@ export class DeckView {
       ${step(nc === 20, t("st_cheer", nc), d.oshi && nc < 20 ? ` <button class="small" id="gCheer">${esc(t("cheerAuto"))}</button>` : "")}
     </div>`;
     const b = id => g.querySelector("#" + id);
-    if (b("gOshi")) b("gOshi").addEventListener("click", () => { this.f.type = "oshi"; this.render(); });
+    if (b("gOshi")) b("gOshi").addEventListener("click", () => { this.f.kind = "oshi"; this.renderSegs(); this.renderGrid(); });
     if (b("gFill")) b("gFill").addEventListener("click", () => this.fill());
     if (b("gCheer")) b("gCheer").addEventListener("click", () => this.cheerAuto());
     const oc = this.el.querySelector("#docwrap"); if (oc) oc.hidden = !d.oshi;
@@ -347,7 +373,7 @@ export class DeckView {
     if (c.type === "oshi") {
       const was = d.oshi;
       d.oshi = n > 0 ? no : (d.oshi === no ? null : d.oshi);
-      if (!was && d.oshi && this.f.type === "oshi") { this.f.type = ""; this.f.oshiColor = true; this.changed(); this.render(); this.app.toast(t("afterOshi")); return; }
+      if (!was && d.oshi && this.f.kind === "oshi") { this.f.kind = ""; this.f.oshiColor = true; this.changed(); this.render(); this.app.toast(t("afterOshi")); return; }
     } else {
       const box = c.type === "cheer" ? d.cheer : d.main;
       box[no] = Math.max(0, (box[no] || 0) + n);
@@ -426,27 +452,33 @@ export class DeckView {
       <h3>${esc(t("cheerDeck"))} <span class="${nc === 20 ? "okc" : "ngc"}">${nc}/20</span>${nc > 20 ? ` <small class="ngc">（${esc(t("overBy", nc - 20))}）</small>` : ""}</h3>
       <ul class="dlist">${Object.entries(d.cheer).map(([no, n]) => row(no, n, "cheer")).join("")}</ul>
       <div class="valid ${msgs.length ? "ng" : "ok"}">${msgs.length ? msgs.map(m => `<div>⚠ ${esc(m)}</div>`).join("") : `✓ ${esc(t("v_ok"))}`}</div>
-      <div class="row wrap">
-        <button id="dfill" class="small">${esc(t("fillAuto"))}</button>
-        <button id="dcheer" class="small">${esc(t("cheerAuto"))}</button>
-        <button id="dauto" class="small">${esc(t("autoDeck"))}</button>
-        <button id="dclear" class="small">${esc(t("clearDeck"))}</button>
+      <div class="dmenus">
+        <details class="dd"><summary>✨ ${esc(t("menuAuto"))}</summary><div class="ddm">
+          <button id="dfill">${esc(t("fillAuto"))}</button>
+          <button id="dcheer">${esc(t("cheerAuto"))}</button>
+          <button id="dauto">${esc(t("autoDeck"))}</button>
+          <hr><button id="dclear" class="danger">${esc(t("clearDeck"))}</button></div></details>
+        <details class="dd"><summary>📥 ${esc(t("menuImport"))}</summary><div class="ddm">
+          <button id="ddecklog">${esc(t("fromDecklog"))}</button>
+          <button id="dimport">${esc(t("importText"))}</button></div></details>
+        <details class="dd"><summary>📤 ${esc(t("menuShare"))}</summary><div class="ddm">
+          <button id="dshare">${esc(t("shareUrl"))}</button>
+          <button id="dcode">${esc(t("copyCode"))}</button>
+          <button id="dtextout">${esc(t("textList"))}</button></div></details>
       </div>
-      <div class="row wrap">
-        <button id="ddecklog" class="small">📥 ${esc(t("fromDecklog"))}</button>
-        <button id="dimport" class="small">${esc(t("importText"))}</button>
-        <button id="dtextout" class="small">${esc(t("textList"))}</button>
-        <button id="dshare" class="small">${esc(t("shareUrl"))}</button>
-        <button id="dcode" class="small">${esc(t("copyCode"))}</button>
-      </div>
-      <div class="row wrap">
-        <button id="goProb">${esc(t("useInProb"))}</button>
-        <button id="goSolo">${esc(t("useInSolo"))}</button>
-        <button id="goBattle">${esc(t("useInBattle"))}</button>
+      <div class="usebar"><span>${esc(t("useThisDeck"))}</span>
+        <button id="goProb">${esc(t("tabProbS"))}</button>
+        <button id="goSolo">${esc(t("tabSoloS"))}</button>
+        <button id="goBattle">${esc(t("tabBattleS"))}</button>
       </div>`;
     const q = id => pane.querySelector("#" + id);
     const on = (id, fn) => { const e = q(id); if (e) e.addEventListener("click", fn); };
     on("pclose", () => this.togglePane(false));
+    const dds = [...pane.querySelectorAll("details.dd")];
+    dds.forEach(dd => {
+      dd.addEventListener("toggle", () => { if (dd.open) dds.forEach(o => { if (o !== dd) o.open = false; }); });
+      dd.querySelector(".ddm").addEventListener("click", e => { if (e.target.closest("button")) dd.open = false; });
+    });
     pane.querySelector("details.saved").addEventListener("toggle", e => { this.showSaved = e.target.open; });
     q("dname").addEventListener("input", e => { d.name = e.target.value; autosave(this.app.edition, d); });
     q("dname").addEventListener("change", () => this.renderDeck());
@@ -481,7 +513,7 @@ export class DeckView {
         this.changed();
       });
     });
-    on("sNew", () => { if (dirty && (count(d.main) || d.oshi) && !confirm(t("confirmDiscard"))) return; this.app.setDeck(emptyDeck()); this.f.type = "oshi"; this.render(); });
+    on("sNew", () => { if (dirty && (count(d.main) || d.oshi) && !confirm(t("confirmDiscard"))) return; this.app.setDeck(emptyDeck()); this.f.kind = "oshi"; this.render(); });
     on("sExport", () => {
       const list = savedDecks();
       download(`holoca-decks-${today()}.json`, JSON.stringify({ app: "holoca-sim", v: 1, exported: new Date().toISOString(), decks: list }, null, 1));
@@ -499,7 +531,7 @@ export class DeckView {
     on("dsaveas", () => doSave(true));
     on("dfill", () => this.fill());
     on("dcheer", () => this.cheerAuto());
-    on("dclear", () => { if (!confirm(t("confirmClear"))) return; this.app.deck = Object.assign(d, { oshi: null, main: {}, cheer: {} }); this.f.type = "oshi"; this.changed(); this.render(); });
+    on("dclear", () => { if (!confirm(t("confirmClear"))) return; this.app.deck = Object.assign(d, { oshi: null, main: {}, cheer: {} }); this.f.kind = "oshi"; this.changed(); this.render(); });
     const code = () => encodeDeck(d, this.app.edition);
     const copy = s => (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => this.app.toast(t("copied")), () => this.app.modal(`<textarea class="code" readonly>${esc(s)}</textarea>`));
     on("dshare", () => copy(location.origin + location.pathname + "#deck=" + encodeURIComponent(code())));

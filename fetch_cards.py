@@ -215,7 +215,8 @@ def classify(type_text):
     return out
 
 
-SKILL_KIND = {"推しスキル": "oshi", "Oshi Skill": "oshi", "SP推しスキル": "sp", "SP Oshi Skill": "sp"}
+SKILL_KIND = {"推しスキル": "oshi", "Oshi Skill": "oshi", "SP推しスキル": "sp", "SP Oshi Skill": "sp",
+              "推しステージスキル": "stage", "Oshi Stage Skill": "stage"}
 COST_RE = re.compile(r"^\s*\[(?:ホロパワー|holo ?Power)\s*[:：]\s*-?\s*([0-9X]+)\]", re.I)
 LIMIT_RE = re.compile(r"\[(ターンに1回|ゲームに1回|1/Turn|1/Game)\]", re.I)
 ARTS_RE = re.compile(r"^(.*?)\s*([0-9]+|X)\s*(\+?)\s*$", re.S)

@@ -500,7 +500,7 @@ export class Game {
   canOshi(pi, kind, x) {
     const p = this.P(pi), d = this.def(p.oshi);
     const sk = (d.skills || []).find(s => s.kind === kind);
-    if (!sk) return this.err("e_target");
+    if (!sk || (kind !== "oshi" && kind !== "sp")) return this.err("e_target");
     const cost = sk.cost === "X" ? (x ?? 0) : (sk.cost || 0);
     if (p.holopower.length < cost) return this.err("e_holopower");
     if (!this.s.strict) return this.ok({ cost, sk });

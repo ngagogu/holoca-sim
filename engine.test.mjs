@@ -240,3 +240,13 @@ test("巻き戻し：元に戻す・やり直す・地点指定", () => {
   assert.equal(g.resolve({ hid: "nope" }).ok, false);
   assert.equal(g.hist.length, n);
 });
+
+test("推しステージスキルは推しスキルとして使えない", () => {
+  const g = setupGame();
+  const d = g.def(g.P(0).oshi);
+  d.skills = [{ kind: "stage", name: "ST", cost: null, text: "" }, ...d.skills.filter(s => s.kind !== "stage")];
+  for (let i = 0; i < 3; i++) g.P(0).holopower.push(g._newCard("T-007", 0));
+  assert.equal(g.canOshi(0, "stage").ok, false);
+  assert.ok(g.canOshi(0, "oshi").ok, "ステージスキルを押しても推しスキルは使える");
+  d.skills = d.skills.filter(s => s.kind !== "stage");
+});

@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark;
   --bg: #f6f7fb; --fg: #1d2330; --muted: #6b7385; --line: #dfe3ec; --pane: #fff; --accent: #1f9cf0; --accent2: #ff5aa5;
   --ok: #18a058; --ng: #d03050; --card-w: 86px; --hm-w: 92px; --radius: 10px;
 }
@@ -12,7 +13,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
 button.small { padding: 3px 8px; font-size: 12px; background: #5b6476; }
 button:disabled { opacity: .45; cursor: default; }
-select, input[type=search], input[type=text], input[type=number], textarea { background: var(--pane); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+select, input:not([type]), input[type=search], input[type=text], input[type=number], textarea { background: var(--pane); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
 input.num { width: 6em; }
 a { color: var(--accent); }
 h1 { font-size: 18px; margin: 0; white-space: nowrap; }
@@ -415,4 +416,51 @@ select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 }
 @media (pointer: coarse) {
   .tile .info-btn { min-height: 0; width: 22px; height: 22px; padding: 0; font-size: 12px; }
+}
+.skills .sk.stage { background: #2f7d6d; }
+
+/* 種類の切り替えボタン */
+.segs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.segrow { display: flex; gap: 4px; flex-wrap: wrap; }
+.segrow .seg { background: rgba(127,127,127,.12); color: var(--fg); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; min-height: 32px; }
+.segrow.main .seg { font-weight: bold; font-size: 14px; padding: 6px 14px; }
+.segrow .seg.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.segrow:not(.main) { padding-left: 10px; border-left: 3px solid var(--accent); }
+@media (max-width: 699px) {
+  .segrow { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .segrow .seg { flex: 0 0 auto; }
+  .segrow.main .seg { flex: 1 0 auto; padding: 6px 8px; }
+}
+/* デッキの下：メニュー3つ＋このデッキで */
+.dmenus { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 6px; }
+details.dd { position: relative; }
+details.dd summary { list-style: none; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: #5b6476; color: #fff; font-size: 13px; user-select: none; }
+details.dd summary::-webkit-details-marker { display: none; }
+details.dd summary::after { content: " ▾"; }
+details.dd[open] summary { background: var(--accent); }
+.ddm { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 220px; display: flex; flex-direction: column; padding: 4px; background: var(--pane); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.ddm button { background: transparent; color: var(--fg); text-align: left; padding: 9px 12px; border-radius: 6px; }
+.ddm button:hover { background: rgba(31,156,240,.15); }
+.ddm button.danger { color: var(--ng); }
+.ddm hr { border: 0; border-top: 1px solid var(--line); margin: 3px 0; }
+.dmenus details.dd:last-child .ddm { left: auto; right: 0; }
+.usebar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: rgba(31,156,240,.1); }
+.usebar span { font-size: 13px; font-weight: bold; margin-right: 2px; }
+.usebar button { flex: 1 1 auto; }
+
+/* 入力欄の文字が背景と同化しないように（type の無い入力欄も含める） */
+input:not([type]), input[type=search], input[type=text], input[type=number], textarea, select { color: var(--fg); background-color: var(--pane); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+@media (pointer: coarse) { input:not([type]) { font-size: 16px; min-height: 36px; } }
+
+/* 手札は全部見えるように折り返す（横スクロールにしない） */
+.hand, .hidden-hand { flex-wrap: wrap !important; overflow: visible !important; }
+.hand .slbl { writing-mode: horizontal-tb !important; width: 100% !important; flex: 0 0 100% !important; position: static !important; }
+@media (max-width: 699px) {
+  .board { --hm-w: min(16vw, 72px); }
+  .hand .hc { --card-w: calc((100vw - 64px) / 6); }
+  .backrow { flex-wrap: wrap; overflow: visible; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .hand .hc { --card-w: min(12vh, 52px); }
 }

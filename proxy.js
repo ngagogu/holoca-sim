@@ -113,7 +113,11 @@ export function openProxyManager(app, onChange) {
       const f = e.target.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = async () => {
-        try { const n = await importProxies(ed, JSON.parse(String(r.result))); app.toast(t("imported", n)); await onChange(); openProxyManager(app, onChange); }
+        try {
+          const n = await importProxies(ed, JSON.parse(String(r.result)));
+          if (n) setProxyOn(true);
+          app.toast(t("proxyImported", n)); await onChange(); openProxyManager(app, onChange);
+        }
         catch { app.toast(t("importBad")); }
       };
       r.readAsText(f, "utf-8");
@@ -175,6 +179,7 @@ export function openProxyEditor(app, card, onChange, isNew) {
         <div class="row wrap" data-for="oshi holomem buzz cheer">${esc(t("colorLbl"))} ${COLORS.map(col => `<label class="chk"><input type="checkbox" class="fCol" value="${col}"${(c.color || []).includes(col) ? " checked" : ""}>${colorDots([col])}${esc(t(col))}</label>`).join("")}</div>
         <div data-for="oshi">
           <label>LIFE <input id="fLife" class="num" type="number" min="1" max="9" value="${c.life || 5}"></label>
+          <fieldset><legend>${esc(t("stageSkill"))}</legend><input id="fS0n" placeholder="${esc(t("pxSkillName"))}" value="${esc(skill("stage").name || "")}"><textarea id="fS0t" rows="2" placeholder="${esc(t("pxEffect"))}">${esc(skill("stage").text || "")}</textarea></fieldset>
           <fieldset><legend>${esc(t("oshiSkill"))}</legend><div class="row wrap"><input id="fS1n" placeholder="${esc(t("pxSkillName"))}" value="${esc(skill("oshi").name || "")}"><label>${esc(t("holopower"))} -<input id="fS1c" class="num" value="${esc(skill("oshi").cost ?? 1)}"></label></div><textarea id="fS1t" rows="2" placeholder="${esc(t("pxEffect"))}">${esc(skill("oshi").text || "")}</textarea></fieldset>
           <fieldset><legend>${esc(t("spSkill"))}</legend><div class="row wrap"><input id="fS2n" placeholder="${esc(t("pxSkillName"))}" value="${esc(skill("sp").name || "")}"><label>${esc(t("holopower"))} -<input id="fS2c" class="num" value="${esc(skill("sp").cost ?? 2)}"></label></div><textarea id="fS2t" rows="2" placeholder="${esc(t("pxEffect"))}">${esc(skill("sp").text || "")}</textarea></fieldset>
         </div>
@@ -189,7 +194,8 @@ export function openProxyEditor(app, card, onChange, isNew) {
           <button type="button" id="fArtsAdd" class="small">＋ ${esc(t("arts"))}</button>
           <label>${esc(t("extra"))}<textarea id="fExtra" rows="2" placeholder="${esc(t("pxExtraHint"))}">${esc(c.extra || "")}</textarea></label>
         </div>
-        <div data-for="support"><label>${esc(t("pxEffect"))}<textarea id="fText" rows="4">${esc(c.text || "")}</textarea></label></div>
+        <div data-for="support"><label>${esc(t("pxEffect"))}<textarea id="fText" rows="4">${esc(c.text || "")}</textarea></label>
+          <label>${esc(t("tags"))} <input id="fTagsS" value="${esc((c.tags || []).join(" "))}" placeholder="#文化"></label></div>
         <div class="row"><button type="button" id="fSave">${esc(t("saveDeck"))}</button><span id="fErr" class="ng small"></span></div>
       </div>
     </form>`;
@@ -248,6 +254,7 @@ export function openProxyEditor(app, card, onChange, isNew) {
         out.life = +q("#fLife").value || 5;
         const cost = v => (String(v).trim().toUpperCase() === "X" ? "X" : Math.max(0, parseInt(v, 10) || 0));
         out.skills = [];
+        if (q("#fS0n").value || q("#fS0t").value) out.skills.push({ kind: "stage", label: t("stageSkill"), name: q("#fS0n").value, cost: null, limit: null, text: q("#fS0t").value });
         if (q("#fS1n").value || q("#fS1t").value) out.skills.push({ kind: "oshi", label: "", name: q("#fS1n").value, cost: cost(q("#fS1c").value), limit: "turn", text: q("#fS1t").value });
         if (q("#fS2n").value || q("#fS2t").value) out.skills.push({ kind: "sp", label: "", name: q("#fS2n").value, cost: cost(q("#fS2c").value), limit: "game", text: q("#fS2t").value });
       }
@@ -266,7 +273,11 @@ export function openProxyEditor(app, card, onChange, isNew) {
         const ex = q("#fExtra").value.trim();
         if (ex) { out.extra = ex; if (/何枚でも|any number/i.test(ex)) out.any = true; const m = ex.match(/(?:ライフ|Life)\s*[-－−]\s*(\d+)/); if (m) out.lifeLoss = +m[1]; }
       }
-      if (out.type === "support") out.text = q("#fText").value;
+      if (out.type === "support") {
+        out.text = q("#fText").value;
+        const tg = q("#fTagsS").value.split(/\s+/).filter(Boolean).map(x => x.startsWith("#") ? x : "#" + x);
+        if (tg.length) out.tags = tg;
+      }
       const i = list.findIndex(x => x.no === origNo);
       if (i >= 0) list[i] = out; else list.push(out);
       saveProxies(ed, list);

@@ -19,7 +19,10 @@ export class CardDB {
     this.cards = json.cards || [];
     this.prints = json.prints || [];
     this.byNo = new Map();
-    this.cards.forEach((c, i) => { c._i = i; this.byNo.set(c.no, c); });
+    this.cards.forEach((c, i) => {
+      c._i = i; this.byNo.set(c.no, c);
+      for (const sk of c.skills || []) if (sk.kind === "other" && /ステージ|stage/i.test(sk.label || "")) sk.kind = "stage";   // 推しステージスキル
+    });
     this.printsByNo = new Map();
     for (const p of this.prints) {
       if (!this.printsByNo.has(p.no)) this.printsByNo.set(p.no, []);
@@ -193,7 +196,7 @@ export function cardDetailHTML(db, no) {
   h += row(t("tags"), esc((c.tags || []).join(" ")));
   h += `</table>`;
   for (const s of c.skills || []) {
-    h += `<div class="blk"><b>${esc(s.kind === "sp" ? t("spSkill") : s.kind === "oshi" ? t("oshiSkill") : s.label)}</b> [${esc(s.cost)}] <b>${esc(s.name)}</b> ${s.limit ? `<small>(${s.limit === "turn" ? "1/Turn" : "1/Game"})</small>` : ""}<p>${nl(s.text)}</p></div>`;
+    h += `<div class="blk"><b>${esc(s.kind === "sp" ? t("spSkill") : s.kind === "oshi" ? t("oshiSkill") : s.kind === "stage" ? t("stageSkill") : s.label)}</b>${s.kind === "stage" ? "" : ` [${esc(s.cost)}]`} <b>${esc(s.name)}</b> ${s.limit ? `<small>(${s.limit === "turn" ? "1/Turn" : "1/Game"})</small>` : ""}<p>${nl(s.text)}</p></div>`;
   }
   for (const k of c.keywords || []) h += `<div class="blk"><b>${esc(t("kw_" + k.kind))}</b> <b>${esc(k.name)}</b><p>${nl(k.text)}</p></div>`;
   for (const a of c.arts || []) {

@@ -187,6 +187,7 @@ export class BoardView {
     const oshi = g.def(p.oshi);
     const zone = (z, label, n, extra = "") => `<div class="zone" data-kind="zone" data-zone="${z}" data-p="${pi}"><div class="zl">${esc(label)}</div><div class="zn">${n}</div>${extra}</div>`;
     const skills = (oshi && oshi.skills || []).map(sk => {
+      if (sk.kind === "stage") return `<button class="small sk stage" data-kind="oshiSkill" data-p="${pi}" data-sk="stage" title="${esc(sk.text)}">◆ ${esc(sk.name)}</button>`;
       const used = sk.kind === "sp" ? p.spUsed : p.oshiTurn === g.s.turn;
       return `<button class="small sk${used ? " used" : ""}" data-kind="oshiSkill" data-p="${pi}" data-sk="${esc(sk.kind)}" title="${esc(sk.text)}">${esc(sk.kind === "sp" ? "SP" : "★")} ${esc(sk.name)} [${esc(sk.cost)}]</button>`;
     }).join("");
@@ -245,7 +246,7 @@ export class BoardView {
     if (c.hp) h += `<br>HP ${c.hp}　${esc(c.bloom || "")}`;
     if (c.life) h += `<br>LIFE ${c.life}`;
     h += `</div></div>`;
-    for (const s of c.skills || []) h += `<p><b>${esc(s.name)}</b> [${esc(s.cost)}] ${esc(s.text)}</p>`;
+    for (const s of c.skills || []) h += `<p><b>${s.kind === "stage" ? "◆ " : ""}${esc(s.name)}</b>${s.kind === "stage" ? "" : ` [${esc(s.cost)}]`} ${esc(s.text)}</p>`;
     for (const k of c.keywords || []) h += `<p><b>${esc(t("kw_" + k.kind))}「${esc(k.name)}」</b> ${esc(k.text)}</p>`;
     for (const a of c.arts || []) h += `<p>${colorDots(a.cost)} <b>${esc(a.name)} ${a.dmg}${a.plus ? "+" : ""}</b>${a.tokkou && a.tokkou.length ? ` <small>${a.tokkou.map(x => t(x.color) + "+" + x.val).join(" ")}</small>` : ""} ${esc(a.text || "")}</p>`;
     if (c.extra) h += `<p><b>${esc(t("extra"))}</b> ${esc(c.extra)}</p>`;
@@ -478,6 +479,7 @@ export class BoardView {
   useOshi(pi, kind) {
     const g = this.g, d = g.def(g.P(pi).oshi), sk = (d.skills || []).find(s => s.kind === kind);
     if (!sk) return;
+    if (kind === "stage") { this.effectToast(t("stageSkill") + "「" + sk.name + "」", sk.text); return; }
     const go = x => this.act(g.useOshi(pi, kind, x), r => this.effectToast(sk.name, sk.text));
     if (sk.cost === "X") this.askNum(t("p_x"), "1", go); else go();
   }
