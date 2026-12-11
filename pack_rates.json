@@ -1,0 +1,17 @@
+{
+  "note": "公式非公表。開封報告（2024〜2026年のブースターパック）をもとにした推定値。hits は1BOX（12パック）あたりの期待枚数、slots の pick は枠ごとの重み。弾ごとに sets で上書きできる。",
+  "default": {
+    "packSize": 8,
+    "packsPerBox": 12,
+    "slots": [
+      { "count": 5, "pick": { "C": 1 } },
+      { "count": 2, "pick": { "U": 1 } },
+      { "count": 1, "pick": { "R": 7.42, "RR": 4, "OSR": 0.58 } }
+    ],
+    "hits": { "S": 2, "SR": 1.5, "SY": 0.33, "UR": 0.125, "HR": 0.083, "OUR": 0.031, "SEC": 0.021 },
+    "hitReplaces": "C"
+  },
+  "sets": {
+    "hEB01": { "hits": { "S": 9, "SY": 3, "SR": 13, "UR": 0.5, "HR": 0.083, "OUR": 0.021, "SEC": 0.01 } }
+  }
+}

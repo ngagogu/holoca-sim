@@ -1,0 +1,77 @@
+# 公式カードリストから全カードのデータを取り直して、GitHub Pages に公開する
+name: カードデータを更新して公開
+
+on:
+  schedule:
+    - cron: "37 18 * * 0"        # 毎週月曜 3:37（日本時間）に自動実行
+  workflow_dispatch:              # Actions 画面の「Run workflow」で手動実行
+    inputs:
+      full:
+        description: "全部の弾を取り直す（初回は必ずオン。通常は新しい弾と発売120日以内の弾だけ）"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+
+permissions:
+  contents: write                 # 取得したデータをリポジトリに保存するため
+  pages: write
+  id-token: write
+
+env:
+  TZ: Asia/Tokyo
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: 読み取りの試験
+        run: python -m unittest discover -s tests
+      - name: 公式カードリストから取得（push のときは取得せず、保存済みのデータで公開）
+        if: github.event_name != 'push' || hashFiles('data/ja/cards.json') == ''
+        run: python scripts/fetch_cards.py ${{ inputs.full && '--all' || '' }}
+      - name: 取得したデータをリポジトリに保存（次回は差分だけ取得）
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "変更なし"
+          else
+            git commit -m "カードデータを更新"
+            for i in 1 2 3; do
+              git pull --rebase origin main && git push && break
+              sleep 5
+            done
+          fi
+      - name: 公開するファイルをまとめる
+        run: |
+          mkdir -p _site/data
+          cp -r index.html css js _site/
+          cp data/pack_rates.json _site/data/
+          for ed in ja en; do
+            if [ -f data/$ed/cards.json ]; then mkdir -p _site/data/$ed && cp data/$ed/cards.json _site/data/$ed/; fi
+          done
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

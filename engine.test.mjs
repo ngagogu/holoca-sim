@@ -1,0 +1,215 @@
+// node --test tests/  （エンジンのルール処理の試験）
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Game } from "../js/engine.js";
+import { runCpu } from "../js/ai.js";
+import { simulateProb } from "../js/probcore.js";
+import { openPack, buildPools } from "../js/packcore.js";
+
+const CARDS = [
+  { no: "T-001", name: "そら", type: "oshi", color: ["white"], life: 5, skills: [{ kind: "oshi", name: "S1", cost: 1, limit: "turn", text: "" }, { kind: "sp", name: "SP", cost: 2, limit: "game", text: "" }] },
+  { no: "T-002", name: "そら", type: "holomem", color: ["white"], hp: 60, bloom: "Debut", baton: ["any"], arts: [{ name: "A", cost: ["any"], dmg: 30, plus: false, tokkou: [] }] },
+  { no: "T-003", name: "そら", type: "holomem", color: ["white"], hp: 150, bloom: "1st", baton: ["any"], arts: [{ name: "B", cost: ["white", "any"], dmg: 50, plus: false, tokkou: [] }] },
+  { no: "T-004", name: "そら", type: "holomem", color: ["white"], hp: 190, bloom: "2nd", baton: ["any", "any"], arts: [{ name: "C", cost: ["white", "white", "any"], dmg: 100, plus: true, tokkou: [{ color: "red", val: 50 }] }] },
+  { no: "T-005", name: "そら", type: "holomem", buzz: true, lifeLoss: 2, color: ["white"], hp: 240, bloom: "1st", baton: ["any"], arts: [{ name: "D", cost: ["white"], dmg: 60, plus: false, tokkou: [] }] },
+  { no: "T-006", name: "あずき", type: "holomem", color: ["red"], hp: 70, bloom: "Debut", baton: ["any"], arts: [{ name: "E", cost: ["any"], dmg: 20, plus: false, tokkou: [] }] },
+  { no: "T-007", name: "スタッフ", type: "support", sub: "staff", limited: true, text: "3枚引く" },
+  { no: "T-008", name: "マイク", type: "support", sub: "tool", text: "+10" },
+  { no: "T-009", name: "白エール", type: "cheer", color: ["white"] },
+  { no: "T-010", name: "赤エール", type: "cheer", color: ["red"] },
+  { no: "T-011", name: "スポット", type: "holomem", color: [], hp: 50, bloom: "Spot", baton: ["any"], arts: [] },
+];
+const db = { m: new Map(CARDS.map(c => [c.no, c])), get(no) { return this.m.get(no); } };
+const DECK = { name: "d", oshi: "T-001", main: { "T-002": 12, "T-003": 10, "T-004": 6, "T-005": 2, "T-006": 8, "T-007": 4, "T-008": 4, "T-011": 4 }, cheer: { "T-009": 14, "T-010": 6 } };
+
+function setupGame(opts = {}) {
+  const g = new Game(db, [DECK, DECK], Object.assign({ first: 0, seed: 7 }, opts));
+  g.start();
+  while (g.s.pending.length) {
+    const pd = g.s.pending[0];
+    const p = g.P(pd.p);
+    if (pd.kind === "mulligan") g.resolve({ mull: false });
+    else if (pd.kind === "mullReturn") g.resolve({ ids: p.hand.slice(0, pd.n) });
+    else if (pd.kind === "setup") {
+      const c = p.hand.find(id => g.def(id).bloom === "Debut");
+      g.resolve({ center: c, back: p.hand.filter(id => id !== c && ["Debut", "Spot"].includes(g.def(id).bloom)).slice(0, 2) });
+    } else if (pd.kind === "cheer") g.resolve({ hid: g.P(pd.p).center.hid });
+    else break;
+  }
+  return g;
+}
+
+test("準備：ライフ・手札・配置", () => {
+  const g = setupGame();
+  for (const p of g.s.players) {
+    assert.equal(p.life.length, 5);
+    assert.ok(p.center);
+    assert.equal(p.deck.length + p.hand.length + g.allH(g.s.players.indexOf(p)).reduce((s, h) => s + h.cards.length, 0), 50);
+  }
+  assert.equal(g.s.step, "main");
+  assert.equal(g.s.turn, 1);
+  assert.equal(g.s.active, 0);
+  // 先攻1ターン目もドローとエールは行う
+  assert.equal(g.P(0).center.cheers.length, 1);
+});
+
+test("強制マリガン：Debut が来るまで引き直し、回数分をデッキ下へ", () => {
+  const noDebut = { name: "x", oshi: "T-001", main: { "T-002": 1, "T-007": 49 }, cheer: { "T-009": 20 } };
+  let found = false;
+  for (let seed = 1; seed < 400 && !found; seed++) {
+    const g = new Game(db, [noDebut], { seed });
+    g.start();
+    const pd = g.s.pending[0];
+    if (pd && pd.kind === "mullReturn") {
+      found = true;
+      assert.ok(g.hasDebut(0));
+      assert.equal(pd.n, g.P(0).mull);
+      const before = g.P(0).hand.length;
+      const ids = g.P(0).hand.filter(id => g.def(id).bloom !== "Debut").slice(0, pd.n);
+      assert.ok(g.resolve({ ids }).ok);
+      assert.equal(g.P(0).hand.length, before - pd.n);
+    }
+  }
+  assert.ok(found);
+});
+
+test("先攻1ターン目：ブルーム不可・LIMITED不可・パフォーマンスなし", () => {
+  const g = setupGame();
+  const p = g.P(0);
+  const first = p.hand.find(id => g.def(id).bloom === "1st");
+  if (first) assert.equal(g.canBloom(first, p.center.hid).ok, false);
+  const staff = g._newCard("T-007", 0); p.hand.push(staff);
+  assert.equal(g.canSupport(staff).err, "e_limitedFirst");
+  g.endMain();
+  // パフォーマンスを飛ばして相手のターンへ
+  assert.equal(g.s.active, 1);
+});
+
+test("ブルーム・コラボ・バトンタッチ・アーツ・ダウン・ライフ", () => {
+  const g = setupGame();
+  g.endMain();                       // P1 1ターン目 → P2
+  while (g.s.pending.length) g.resolve({ hid: g.P(g.s.pending[0].p).center.hid });
+  assert.equal(g.s.active, 1);
+  g.endMain(); g.endTurn();          // P2 何もしない
+  while (g.s.pending.length) g.resolve({ hid: g.P(g.s.pending[0].p).center.hid });
+  assert.equal(g.s.active, 0); assert.equal(g.s.turn, 3);
+  const p = g.P(0);
+  // ブルーム（同じ名前の 1st）
+  const st = g._newCard("T-003", 0); p.hand.push(st);
+  const wrong = g._newCard("T-004", 0); p.hand.push(wrong);
+  assert.equal(g.canBloom(wrong, p.center.hid).ok, false, "Debut→2nd は不可");
+  if (g.top(p.center).name === "そら") {
+    assert.ok(g.bloom(st, p.center.hid).ok);
+    assert.equal(g.canBloom(wrong, p.center.hid).ok, false, "同じターンに2回は不可");
+  }
+  // コラボでホロパワー+1
+  const back = p.back[0];
+  if (back) {
+    const hp = p.holopower.length;
+    assert.ok(g.collab(back.hid).ok);
+    assert.equal(p.holopower.length, hp + 1);
+    assert.equal(g.canCollab(p.back[0] ? p.back[0].hid : "x").ok, false);
+  }
+  // アーツ（エールを足して、相手センターへ）
+  for (let i = 0; i < 3; i++) p.center.cheers.push(g._newCard("T-009", 0));
+  g.endMain();
+  assert.equal(g.s.step, "performance");
+  const tgt = g.P(1).center;
+  tgt.dmg = g.hpOf(tgt) - 10;
+  const lifeBefore = g.P(1).life.length;
+  const opt = g.artsOptions(p.center.hid).find(o => o.ok);
+  assert.ok(opt);
+  const r = g.arts(p.center.hid, opt.i, tgt.hid);
+  assert.ok(r.ok); assert.ok(r.down);
+  assert.equal(g.P(1).life.length, lifeBefore - 1);
+  assert.equal(g.s.pending[0].kind, "lifeCheer");
+  assert.equal(g.canArts(p.center.hid, opt.i).ok, false, "同じホロメンは1回まで");
+});
+
+test("特攻とBuzzのライフ-2", () => {
+  const g = setupGame();
+  const p = g.P(0), q = g.P(1);
+  const h = g._newH(g._newCard("T-004", 0), 0);
+  const red = g._newH(g._newCard("T-006", 1), 1);
+  q.back.push(red);
+  p.back.push(h);
+  const dm = g.artsDamage(h.hid, 0, red.hid, 0);
+  assert.equal(dm.tokkou, 50); assert.equal(dm.total, 150);
+  const buzz = g._newH(g._newCard("T-005", 1), 1);
+  q.back.push(buzz);
+  const before = q.life.length;
+  g.mDamage(buzz.hid, 240);
+  assert.equal(q.life.length, before - 2);
+});
+
+test("バトンタッチ：コストを払って交代、ターンに1回", () => {
+  const g = setupGame();
+  const p = g.P(0);
+  if (!p.back.length) return;
+  p.center.cheers.push(g._newCard("T-009", 0));
+  const b = p.back[0];
+  const c = p.center;
+  const n = c.cheers.length;
+  assert.ok(g.baton(b.hid).ok);
+  assert.equal(p.center, b);
+  assert.equal(c.cheers.length, n - 1);
+  assert.ok(c.rest === false && p.back.includes(c));
+  assert.equal(g.canBaton(c.hid).err, "e_used");
+});
+
+test("勝敗：デッキ切れ・ステージ0", () => {
+  const g = setupGame();
+  g.P(1).deck = [];
+  g.endMain();
+  assert.equal(g.s.step, "over"); assert.equal(g.s.winner, 0);
+  const g2 = setupGame();
+  for (const h of g2.allH(1)) g2._removeHFromStage(h);
+  g2._checkWin();
+  assert.equal(g2.s.winner, 0);
+});
+
+test("元に戻す", () => {
+  const g = setupGame();
+  const n = g.P(0).hand.length;
+  g.mDraw(0, 2);
+  assert.equal(g.P(0).hand.length, n + 2);
+  g.undo();
+  assert.equal(g.P(0).hand.length, n);
+});
+
+test("CPU 同士で最後まで対戦できる", () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    const g = new Game(db, [DECK, DECK], { seed, first: seed % 2 });
+    g.start();
+    let steps = 0;
+    while (g.s.step !== "over" && steps++ < 5000) {
+      const who = g.s.pending.length ? g.s.pending[0].p : g.s.active;
+      runCpu(g, who);
+    }
+    assert.equal(g.s.step, "over", "seed " + seed + " ended at turn " + g.s.turn);
+    assert.ok(g.s.turn < 200);
+  }
+});
+
+test("確率：初手に Debut が無い確率がほぼ理論値", () => {
+  const deck = { oshi: "T-001", main: { "T-002": 4, "T-007": 46 }, cheer: { "T-009": 20 } };
+  const r = simulateProb(db, deck, { trials: 20000, turns: 3, conds: [], seed: 3 });
+  // C(46,7)/C(50,7)
+  let p = 1; for (let i = 0; i < 7; i++) p *= (46 - i) / (50 - i);
+  assert.ok(Math.abs(r.pNoDebutExact - p) < 1e-9);
+  assert.ok(Math.abs(r.pNoDebut - p) < 0.015, r.pNoDebut + " vs " + p);
+});
+
+test("開封：1パック8枚、当たり枠", () => {
+  const prints = [];
+  for (let i = 1; i <= 40; i++) prints.push({ no: "X-" + i, rare: "C", img: "c" + i, sets: ["S"] });
+  for (let i = 1; i <= 20; i++) prints.push({ no: "U-" + i, rare: "U", img: "u" + i, sets: ["S"] });
+  for (let i = 1; i <= 10; i++) prints.push({ no: "R-" + i, rare: "R", img: "r" + i, sets: ["S"] });
+  prints.push({ no: "RR-1", rare: "RR", img: "rr", sets: ["S"] }, { no: "SR-1", rare: "SR", img: "sr", sets: ["S"] });
+  const rates = { packSize: 8, packsPerBox: 12, slots: [{ count: 5, pick: { C: 1 } }, { count: 2, pick: { U: 1 } }, { count: 1, pick: { R: 8, RR: 4 } }], hits: { SR: 12 }, hitReplaces: "C" };
+  const pools = buildPools(prints, "S");
+  let rnd = 0.1; const rng = () => (rnd = (rnd * 9301 + 49297) % 233280 / 233280);
+  const pack = openPack(pools, rates, rng);
+  assert.equal(pack.length, 8);
+  assert.ok(pack.some(p => p.rare === "SR"), "期待値12/BOX→毎パック当たり");
+});

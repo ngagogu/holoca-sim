@@ -1,0 +1,692 @@
+// ホロカの対戦エンジン（画面に依存しない。Node でも動く）
+// ルールの自動処理：準備（ライフ・マリガン・配置）、ターン進行（リセット・手札・エール・メイン・パフォーマンス・エンド）、
+// 配置・ブルーム・コラボ（ホロパワー）・バトンタッチ・サポート（LIMITED）・推しスキルのコスト、
+// アーツ（エールの色・特攻）・ダメージ・ダウン・ライフ・勝敗。
+// カードごとの効果テキストは自動処理しない（手動操作 m* で反映する）。
+
+export const POS = ["center", "collab", "back"];
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function namesOfCard(c) {
+  const s = new Set([c.name]);
+  const ex = c.extra || "";
+  if (/としても扱う|also regarded as/i.test(ex)) for (const m of ex.matchAll(/〈([^〉]+)〉/g)) s.add(m[1]);
+  return s;
+}
+
+const LEVEL = { Debut: 0, "1st": 1, "2nd": 2 };
+
+export class Game {
+  /**
+   * @param db     { get(no) } カード定義を返すもの
+   * @param decks  [{name, oshi, main:{no:count}, cheer:{no:count}}]（1つなら一人回し）
+   * @param opts   { strict, first: 0|1|null, seed, names:[...] }
+   */
+  constructor(db, decks, opts = {}) {
+    this.db = db;
+    this.hist = [];
+    const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
+    const s = this.s = {
+      strict: opts.strict !== false, solo: decks.length === 1,
+      turn: 0, active: 0, first: 0, step: "setup", winner: null,
+      cards: {}, nid: 1, hid: 1, players: [], mods: [], pending: [], log: [], seed, rngN: 0,
+    };
+    decks.forEach((d, pi) => {
+      const p = {
+        name: (opts.names && opts.names[pi]) || d.name || `P${pi + 1}`,
+        oshi: null, deck: [], cheerDeck: [], life: [], holopower: [], hand: [], archive: [],
+        center: null, collab: null, back: [],
+        mull: 0, freeMull: false, turns: 0, oshiTurn: -1, spUsed: false, batonTurn: -1, limitedTurn: -1, lifeLost: 0, ready: false,
+      };
+      if (d.oshi) p.oshi = this._newCard(d.oshi, pi);
+      for (const [no, n] of Object.entries(d.main || {})) for (let i = 0; i < n; i++) p.deck.push(this._newCard(no, pi));
+      for (const [no, n] of Object.entries(d.cheer || {})) for (let i = 0; i < n; i++) p.cheerDeck.push(this._newCard(no, pi));
+      s.players.push(p);
+    });
+    s.first = opts.first === 0 || opts.first === 1 ? opts.first : (this._rand() < 0.5 ? 0 : 1);
+    if (s.solo) s.first = 0;
+  }
+
+  // ------------------------------------------------------------ 基本
+  _rand() { const r = mulberry32(this.s.seed + this.s.rngN * 7919)(); this.s.rngN++; return r; }
+  _newCard(no, owner) { const id = "c" + this.s.nid++; this.s.cards[id] = { no, owner }; return id; }
+  def(id) { const c = this.s.cards[id]; return c ? (this.db.get(c.no) || { no: c.no, name: c.no, type: "other" }) : null; }
+  P(i) { return this.s.players[i]; }
+  get me() { return this.s.active; }
+  opp(i) { return this.s.solo ? null : 1 - i; }
+  shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(this._rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+  log(k, ...a) { this.s.log.push({ k, a, t: this.s.turn }); }
+  snapshot() { this.hist.push(JSON.stringify(this.s)); if (this.hist.length > 120) this.hist.shift(); }
+  undo() { if (!this.hist.length) return false; this.s = JSON.parse(this.hist.pop()); return true; }
+  ok(v = {}) { return Object.assign({ ok: true }, v); }
+  err(e) { return { ok: false, err: e }; }
+
+  allH(pi) { const p = this.P(pi); return [p.center, p.collab, ...p.back].filter(Boolean); }
+  findH(hid) {
+    for (let pi = 0; pi < this.s.players.length; pi++) {
+      const p = this.P(pi);
+      if (p.center && p.center.hid === hid) return { pi, h: p.center, pos: "center" };
+      if (p.collab && p.collab.hid === hid) return { pi, h: p.collab, pos: "collab" };
+      const h = p.back.find(x => x.hid === hid);
+      if (h) return { pi, h, pos: "back" };
+    }
+    return null;
+  }
+  top(h) { return this.def(h.cards[h.cards.length - 1]); }
+  hpOf(h) { return this.top(h).hp || 0; }
+  cheerColor(id) { const d = this.def(id); return (d && d.color && d.color[0]) || "any"; }
+
+  /** カードの場所を探す → {pi, zone, h?} */
+  locate(id) {
+    for (let pi = 0; pi < this.s.players.length; pi++) {
+      const p = this.P(pi);
+      if (p.oshi === id) return { pi, zone: "oshi" };
+      for (const z of ["hand", "deck", "cheerDeck", "life", "holopower", "archive"]) if (p[z].includes(id)) return { pi, zone: z };
+      for (const h of this.allH(pi)) {
+        if (h.cards.includes(id)) return { pi, zone: "stack", h };
+        if (h.cheers.includes(id)) return { pi, zone: "cheer", h };
+        if (h.support.includes(id)) return { pi, zone: "support", h };
+      }
+    }
+    return null;
+  }
+  _detach(id) {
+    const L = this.locate(id);
+    if (!L) return null;
+    const p = this.P(L.pi);
+    if (["hand", "deck", "cheerDeck", "life", "holopower", "archive"].includes(L.zone)) p[L.zone].splice(p[L.zone].indexOf(id), 1);
+    else if (L.zone === "cheer") L.h.cheers.splice(L.h.cheers.indexOf(id), 1);
+    else if (L.zone === "support") L.h.support.splice(L.h.support.indexOf(id), 1);
+    else if (L.zone === "stack") {
+      L.h.cards.splice(L.h.cards.indexOf(id), 1);
+      if (!L.h.cards.length) this._removeHFromStage(L.h, "archive");
+    }
+    return L;
+  }
+  _newH(cardId, pi) {
+    return { hid: "h" + this.s.hid++, owner: pi, cards: [cardId], cheers: [], support: [], dmg: 0, rest: false, entered: this.s.turn, bloomed: -1, arts: -1 };
+  }
+  _setPos(pi, h, pos) {
+    const p = this.P(pi);
+    if (p.center === h) p.center = null;
+    if (p.collab === h) p.collab = null;
+    p.back = p.back.filter(x => x !== h);
+    if (pos === "center") p.center = h; else if (pos === "collab") p.collab = h; else p.back.push(h);
+  }
+  _removeHFromStage(h, dest = "archive") {
+    const pi = h.owner, p = this.P(pi);
+    if (p.center === h) p.center = null;
+    if (p.collab === h) p.collab = null;
+    p.back = p.back.filter(x => x !== h);
+    for (const id of h.cards) this._put(id, pi, dest);
+    for (const id of [...h.cheers, ...h.support]) p.archive.push(id);
+    h.cards = []; h.cheers = []; h.support = [];
+  }
+  _put(id, pi, dest) {
+    const p = this.P(pi);
+    if (dest === "hand") p.hand.push(id);
+    else if (dest === "deckTop") p.deck.unshift(id);
+    else if (dest === "deckBottom") p.deck.push(id);
+    else if (dest === "holopower") p.holopower.unshift(id);
+    else if (dest === "cheerDeckTop") p.cheerDeck.unshift(id);
+    else if (dest === "cheerDeckBottom") p.cheerDeck.push(id);
+    else if (dest === "life") p.life.unshift(id);
+    else p.archive.push(id);
+  }
+  isFirstTurnOf(pi) { return this.P(pi).turns <= 1; }
+  firstPlayerFirstTurn() { return this.s.active === this.s.first && this.P(this.s.first).turns <= 1; }
+  phase() {
+    const st = this.s.step;
+    if (st === "over") return "over";
+    if (st === "setup") return "setup";
+    if (st.startsWith("reset")) return "reset";
+    return st === "pass" ? "end" : st;
+  }
+
+  // ------------------------------------------------------------ 準備
+  start() {
+    const s = this.s;
+    s.players.forEach((p, pi) => {
+      this.shuffle(p.deck); this.shuffle(p.cheerDeck);
+      const life = (this.def(p.oshi) || {}).life || 0;
+      p.life = p.cheerDeck.splice(0, Math.min(life, p.cheerDeck.length));
+      this._draw(pi, 7);
+    });
+    this.log("start", s.players[s.first].name);
+    const order = s.solo ? [0] : [s.first, 1 - s.first];
+    for (const pi of order) s.pending.push({ kind: "mulligan", p: pi });
+    for (const pi of order) s.pending.push({ kind: "setup", p: pi });
+    this._autoPending();
+    return this.ok();
+  }
+  _draw(pi, n) {
+    const p = this.P(pi);
+    for (let i = 0; i < n && p.deck.length; i++) p.hand.push(p.deck.shift());
+  }
+  hasDebut(pi) { return this.P(pi).hand.some(id => { const d = this.def(id); return d.type === "holomem" && d.bloom === "Debut"; }); }
+  _redraw(pi) {
+    const p = this.P(pi);
+    p.deck.push(...p.hand); p.hand = [];
+    this.shuffle(p.deck); this._draw(pi, 7);
+  }
+  /** Debut が無い手札の引き直しを自動で行う（1回目は任意マリガン扱い） */
+  _forceMulligan(pi) {
+    const p = this.P(pi);
+    while (!this.hasDebut(pi)) {
+      if (!p.freeMull) { p.freeMull = true; this._redraw(pi); this.log("mullFree", p.name); continue; }
+      if (p.mull >= 6) { this._lose(pi, "mull"); return false; }
+      p.mull++; this._redraw(pi); this.log("mullForced", p.name, p.mull);
+    }
+    return true;
+  }
+  _autoPending() {
+    // 判断の要らない保留を自動で片付ける
+    while (this.s.pending.length && this.s.step !== "over") {
+      const pd = this.s.pending[0];
+      if (pd.kind === "mulligan" && !this.hasDebut(pd.p)) {
+        this.s.pending.shift();
+        if (!this._forceMulligan(pd.p)) return;
+        if (this.P(pd.p).mull > 0) this.s.pending.unshift({ kind: "mullReturn", p: pd.p, n: this.P(pd.p).mull });
+        continue;
+      }
+      break;
+    }
+    if (!this.s.pending.length && this.s.step !== "over") this._advance();
+  }
+
+  /** 保留中の選択に答える */
+  resolve(choice) {
+    const pd = this.s.pending[0];
+    if (!pd) return this.err("e_phase");
+    this.snapshot();
+    const r = this._resolve(pd, choice || {});
+    if (!r.ok) { this.hist.pop(); return r; }
+    this._autoPending();
+    return r;
+  }
+  _resolve(pd, ch) {
+    const p = this.P(pd.p);
+    switch (pd.kind) {
+      case "mulligan": {
+        this.s.pending.shift();
+        if (ch.mull) {
+          p.freeMull = true; this._redraw(pd.p); this.log("mullFree", p.name);
+          if (!this._forceMulligan(pd.p)) return this.ok();
+        }
+        if (p.mull > 0) this.s.pending.unshift({ kind: "mullReturn", p: pd.p, n: p.mull });
+        return this.ok();
+      }
+      case "mullReturn": {
+        const ids = ch.ids || [];
+        if (ids.length !== pd.n || !ids.every(id => p.hand.includes(id))) return this.err("e_target");
+        for (const id of ids) { p.hand.splice(p.hand.indexOf(id), 1); p.deck.push(id); }
+        this.s.pending.shift(); this.log("mullReturn", p.name, pd.n);
+        return this.ok();
+      }
+      case "setup": {
+        const c = ch.center, back = ch.back || [];
+        const dc = c && this.def(c);
+        if (!dc || !p.hand.includes(c) || dc.type !== "holomem" || dc.bloom !== "Debut") return this.err("e_target");
+        if (back.length > 5 || back.includes(c)) return this.err("e_stage");
+        for (const id of back) {
+          const d = this.def(id);
+          if (!p.hand.includes(id) || d.type !== "holomem" || !(d.bloom === "Debut" || d.bloom === "Spot")) return this.err("e_target");
+        }
+        for (const id of [c, ...back]) p.hand.splice(p.hand.indexOf(id), 1);
+        p.center = this._newH(c, pd.p);
+        p.back = back.map(id => this._newH(id, pd.p));
+        p.ready = true;
+        this.s.pending.shift(); this.log("setup", p.name, 1 + back.length);
+        return this.ok();
+      }
+      case "cheer": case "lifeCheer": {
+        const f = this.findH(ch.hid);
+        if (!f || f.pi !== pd.p) return this.err("e_target");
+        f.h.cheers.push(pd.card);
+        this.s.pending.shift();
+        this.log(pd.kind, p.name, this.s.cards[pd.card].no, this.top(f.h).name);
+        if (pd.kind === "cheer") this.s.step = "main";
+        this._checkWin();
+        return this.ok();
+      }
+      case "center": {
+        const f = this.findH(ch.hid);
+        if (!f || f.pi !== pd.p || f.pos !== "back") return this.err("e_target");
+        this._setPos(pd.p, f.h, "center");
+        this.s.pending.shift(); this.log("toCenter", p.name, this.top(f.h).name);
+        return this.ok();
+      }
+    }
+    return this.err("e_phase");
+  }
+
+  // ------------------------------------------------------------ ターン進行
+  _advance() {
+    const s = this.s;
+    let guard = 0;
+    while (!s.pending.length && s.step !== "over" && guard++ < 50) {
+      const pi = s.active, p = this.P(pi);
+      switch (s.step) {
+        case "setup":
+          s.turn = 1; s.active = s.first; this.P(s.first).turns = 1; s.step = "resetActive";
+          this.log("turn", s.turn, this.P(s.first).name);
+          break;
+        case "resetActive":
+          if (!this.isFirstTurnOf(pi)) for (const h of this.allH(pi)) h.rest = false;
+          s.step = "resetCenter"; break;
+        case "resetCenter":
+          this._needCenter(pi); s.step = "resetCollab"; break;
+        case "resetCollab":
+          if (p.collab) { const h = p.collab; this._setPos(pi, h, "back"); h.rest = true; this.log("collabBack", p.name, this.top(h).name); }
+          s.step = "draw"; break;
+        case "draw":
+          if (!p.deck.length) { this._lose(pi, "deck"); return; }
+          this._draw(pi, 1); this.log("draw", p.name);
+          s.step = "cheer"; break;
+        case "cheer":
+          if (p.cheerDeck.length && this.allH(pi).length) {
+            const card = p.cheerDeck.shift();
+            s.pending.push({ kind: "cheer", p: pi, card });
+          } else s.step = "main";
+          break;
+        case "main": case "performance":
+          return;
+        case "end":
+          s.mods = s.mods.filter(m => m.turn !== s.turn);
+          this._needCenter(pi);
+          s.step = "pass"; break;
+        case "pass":
+          if (s.solo) { s.turn++; } else { s.turn++; s.active = 1 - pi; }
+          this.P(s.active).turns++;
+          this.log("turn", s.turn, this.P(s.active).name);
+          s.step = "resetActive"; break;
+        default: return;
+      }
+    }
+  }
+  _needCenter(pi) {
+    const p = this.P(pi);
+    if (p.center || !p.back.length) return;
+    const act = p.back.filter(h => !h.rest);
+    const cand = act.length ? act : p.back;
+    if (cand.length === 1) { this._setPos(pi, cand[0], "center"); this.log("toCenter", p.name, this.top(cand[0]).name); }
+    else this.s.pending.push({ kind: "center", p: pi, cand: cand.map(h => h.hid) });
+  }
+  endMain() {
+    if (this.s.pending.length || this.s.step !== "main") return this.err("e_phase");
+    this.snapshot();
+    this.s.step = this.firstPlayerFirstTurn() && (this.s.strict || this.s.solo) ? "end" : "performance";
+    if (this.s.step === "end") this._advance();
+    return this.ok();
+  }
+  endTurn() {
+    if (this.s.pending.length || !["main", "performance"].includes(this.s.step)) return this.err("e_phase");
+    this.snapshot();
+    this.s.step = "end"; this._advance();
+    return this.ok();
+  }
+
+  // ------------------------------------------------------------ 勝敗
+  _lose(pi, why) {
+    if (this.s.step === "over" || this.s.solo) { if (this.s.solo) this.log("lose", this.P(pi).name, why); return; }
+    this.s.step = "over"; this.s.winner = 1 - pi; this.s.pending = [];
+    this.log("lose", this.P(pi).name, why);
+  }
+  _checkWin() {
+    if (this.s.step === "over" || this.s.step === "setup") return;
+    for (let pi = 0; pi < this.s.players.length; pi++) {
+      const p = this.P(pi);
+      if (!p.ready) continue;
+      if (p.lifeLost > 0 && p.life.length === 0) { this._lose(pi, "life"); return; }
+      if (!this.allH(pi).length) { this._lose(pi, "stage"); return; }
+    }
+  }
+
+  // ------------------------------------------------------------ 判定
+  _mainCheck(pi) {
+    if (!this.s.strict) return null;
+    if (this.s.pending.length) return "e_phase";
+    if (pi !== this.s.active || this.s.step !== "main") return "e_phase";
+    return null;
+  }
+  stageCount(pi) { return this.allH(pi).length; }
+  canPlayBack(id) {
+    const L = this.locate(id); if (!L || L.zone !== "hand") return this.err("e_target");
+    const d = this.def(id);
+    if (d.type !== "holomem") return this.err("e_target");
+    if (this.s.strict) {
+      const e = this._mainCheck(L.pi); if (e) return this.err(e);
+      if (!(d.bloom === "Debut" || d.bloom === "Spot")) return this.err("e_target");
+    }
+    if (this.stageCount(L.pi) >= 6) return this.err("e_stage");
+    return this.ok();
+  }
+  canBloom(id, hid) {
+    const L = this.locate(id), f = this.findH(hid);
+    if (!L || !f || L.zone !== "hand" || L.pi !== f.pi) return this.err("e_target");
+    const d = this.def(id), cur = this.top(f.h);
+    if (d.type !== "holomem") return this.err("e_target");
+    if (!this.s.strict) return this.ok();
+    const e = this._mainCheck(L.pi); if (e) return this.err(e);
+    if (this.isFirstTurnOf(L.pi)) return this.err("e_first");
+    if (f.h.entered === this.s.turn || f.h.bloomed === this.s.turn) return this.err("e_bloom");
+    const a = LEVEL[cur.bloom], b = LEVEL[d.bloom];
+    if (a === undefined || b === undefined || b === 0) return this.err("e_bloom");
+    if (!(b === a + 1 || (b === a && a >= 1))) return this.err("e_bloom");
+    const nA = namesOfCard(cur), nB = namesOfCard(d);
+    if (![...nB].some(n => nA.has(n))) return this.err("e_bloom");
+    if ((d.hp || 0) <= f.h.dmg) return this.err("e_bloom");
+    return this.ok();
+  }
+  bloomTargets(id) { const L = this.locate(id); if (!L) return []; return this.allH(L.pi).filter(h => this.canBloom(id, h.hid).ok).map(h => h.hid); }
+  canCollab(hid) {
+    const f = this.findH(hid); if (!f) return this.err("e_target");
+    const p = this.P(f.pi);
+    if (!this.s.strict) return f.pos !== "collab" ? this.ok() : this.err("e_collab");
+    const e = this._mainCheck(f.pi); if (e) return this.err(e);
+    if (f.pos !== "back" || p.collab) return this.err("e_collab");
+    if (f.h.rest) return this.err("e_rest");
+    if (!p.deck.length) return this.err("e_collab");
+    return this.ok();
+  }
+  batonCost(pi) { const p = this.P(pi); return p.center ? (this.top(p.center).baton || []) : []; }
+  canBaton(hid) {
+    const f = this.findH(hid); if (!f) return this.err("e_target");
+    const p = this.P(f.pi);
+    if (f.pos !== "back" || !p.center) return this.err("e_baton");
+    if (!this.s.strict) return this.ok();
+    const e = this._mainCheck(f.pi); if (e) return this.err(e);
+    if (p.batonTurn === this.s.turn) return this.err("e_used");
+    if (f.h.rest || p.center.rest) return this.err("e_rest");
+    if (!this.payable(p.center.cheers, this.batonCost(f.pi))) return this.err("e_cheerCost");
+    return this.ok();
+  }
+  /** エール（id の配列）で cost（色の配列、any=◇）を払えるか */
+  payable(cheerIds, cost) {
+    const have = {}; let total = 0;
+    for (const id of cheerIds) { const c = this.cheerColor(id); have[c] = (have[c] || 0) + 1; total++; }
+    let anyNeed = 0;
+    for (const c of cost) {
+      if (c === "any") { anyNeed++; continue; }
+      if (!have[c]) return false;
+      have[c]--; total--;
+    }
+    return total >= anyNeed;
+  }
+  /** 支払いに使うエールを自動で選ぶ（色指定を先に、◇は残りから） */
+  autoPay(cheerIds, cost) {
+    const pool = [...cheerIds], out = [];
+    for (const c of cost.filter(x => x !== "any")) {
+      const i = pool.findIndex(id => this.cheerColor(id) === c);
+      if (i < 0) return null; out.push(pool.splice(i, 1)[0]);
+    }
+    for (let k = 0; k < cost.filter(x => x === "any").length; k++) { if (!pool.length) return null; out.push(pool.pop()); }
+    return out;
+  }
+  canSupport(id, hid) {
+    const L = this.locate(id); if (!L || L.zone !== "hand") return this.err("e_target");
+    const d = this.def(id);
+    if (d.type !== "support") return this.err("e_target");
+    const attach = ["tool", "mascot", "fan"].includes(d.sub);
+    if (attach) {
+      const f = hid && this.findH(hid);
+      if (!f || f.pi !== L.pi) return this.err("e_target");
+      if (this.s.strict && (d.sub === "tool" || d.sub === "mascot")) {
+        const gift = (this.top(f.h).keywords || []).some(k => k.kind === "gift" && new RegExp(d.sub === "mascot" ? "マスコット|mascot" : "ツール|tool", "i").test(k.text));
+        if (!gift && f.h.support.some(x => this.def(x).sub === d.sub)) return this.err("e_tool");
+      }
+    }
+    if (!this.s.strict) return this.ok();
+    const e = this._mainCheck(L.pi); if (e) return this.err(e);
+    if (d.limited) {
+      if (this.firstPlayerFirstTurn()) return this.err("e_limitedFirst");
+      if (this.P(L.pi).limitedTurn === this.s.turn) return this.err("e_limited");
+    }
+    return this.ok();
+  }
+  supportNeedsTarget(id) { const d = this.def(id); return d && d.type === "support" && ["tool", "mascot", "fan"].includes(d.sub); }
+  canOshi(pi, kind, x) {
+    const p = this.P(pi), d = this.def(p.oshi);
+    const sk = (d.skills || []).find(s => s.kind === kind);
+    if (!sk) return this.err("e_target");
+    const cost = sk.cost === "X" ? (x ?? 0) : (sk.cost || 0);
+    if (p.holopower.length < cost) return this.err("e_holopower");
+    if (!this.s.strict) return this.ok({ cost, sk });
+    if (kind === "sp" && p.spUsed) return this.err("e_used");
+    if (kind === "oshi" && p.oshiTurn === this.s.turn) return this.err("e_used");
+    return this.ok({ cost, sk });
+  }
+  artsOptions(hid) {
+    const f = this.findH(hid); if (!f) return [];
+    const d = this.top(f.h);
+    return (d.arts || []).map((a, i) => {
+      let r = this.canArts(hid, i);
+      return { i, name: a.name, dmg: a.dmg, plus: a.plus, cost: a.cost, ok: r.ok, err: r.err };
+    });
+  }
+  canArts(hid, i, targetHid) {
+    const f = this.findH(hid); if (!f) return this.err("e_target");
+    const a = (this.top(f.h).arts || [])[i]; if (!a) return this.err("e_target");
+    if (targetHid) {
+      const g = this.findH(targetHid);
+      if (!g || g.pi === f.pi || (this.s.strict && g.pos === "back")) return this.err("e_target");
+    }
+    if (!this.s.strict) return this.ok();
+    if (this.s.pending.length || f.pi !== this.s.active || this.s.step !== "performance") return this.err("e_phase");
+    if (f.pos === "back") return this.err("e_target");
+    if (f.h.rest) return this.err("e_rest");
+    if (f.h.arts === this.s.turn) return this.err("e_used");
+    if (!this.payable(f.h.cheers, a.cost)) return this.err("e_cheerCost");
+    return this.ok();
+  }
+  artsDamage(hid, i, targetHid, bonus = 0) {
+    const f = this.findH(hid), g = this.findH(targetHid);
+    const a = this.top(f.h).arts[i];
+    let dmg = a.dmg || 0, tk = 0;
+    const tcol = g ? (this.top(g.h).color || []) : [];
+    for (const x of a.tokkou || []) if (tcol.includes(x.color)) tk += x.val;
+    const mod = this.s.mods.filter(m => m.turn === this.s.turn && (m.hid === hid)).reduce((s, m) => s + m.val, 0);
+    return { base: dmg, tokkou: tk, mod, bonus, total: Math.max(0, dmg + tk + mod + bonus) };
+  }
+
+  // ------------------------------------------------------------ メインの行動
+  playBack(id) {
+    const r = this.canPlayBack(id); if (!r.ok) return r;
+    this.snapshot();
+    const L = this._detach(id);
+    const h = this._newH(id, L.pi); this.P(L.pi).back.push(h);
+    this.log("playBack", this.P(L.pi).name, this.def(id).name);
+    return this.ok({ hid: h.hid });
+  }
+  bloom(id, hid) {
+    const r = this.canBloom(id, hid); if (!r.ok) return r;
+    this.snapshot();
+    const f = this.findH(hid); this._detach(id);
+    const from = this.top(f.h).name;
+    f.h.cards.push(id); f.h.bloomed = this.s.turn;
+    const d = this.def(id);
+    this.log("bloom", this.P(f.pi).name, from, d.name, d.bloom);
+    return this.ok({ effects: (d.keywords || []).filter(k => k.kind === "bloom") });
+  }
+  collab(hid) {
+    const r = this.canCollab(hid); if (!r.ok) return r;
+    this.snapshot();
+    const f = this.findH(hid), p = this.P(f.pi);
+    if (p.deck.length) p.holopower.unshift(p.deck.shift());
+    if (p.collab) this._setPos(f.pi, p.collab, "back");
+    this._setPos(f.pi, f.h, "collab");
+    this.log("collab", p.name, this.top(f.h).name);
+    return this.ok({ effects: (this.top(f.h).keywords || []).filter(k => k.kind === "collab") });
+  }
+  baton(hid, payIds) {
+    const r = this.canBaton(hid); if (!r.ok) return r;
+    const f = this.findH(hid), p = this.P(f.pi);
+    const cost = this.batonCost(f.pi);
+    const pay = payIds || this.autoPay(p.center.cheers, cost) || [];
+    if (this.s.strict && (pay.length !== cost.length || !this.payable(pay, cost) || !pay.every(id => p.center.cheers.includes(id)))) return this.err("e_cheerCost");
+    this.snapshot();
+    const c = p.center;
+    for (const id of pay) { c.cheers.splice(c.cheers.indexOf(id), 1); p.archive.push(id); }
+    this._setPos(f.pi, c, "back");
+    this._setPos(f.pi, f.h, "center");
+    p.batonTurn = this.s.turn;
+    this.log("baton", p.name, this.top(c).name, this.top(f.h).name, pay.length);
+    return this.ok();
+  }
+  useSupport(id, hid) {
+    const r = this.canSupport(id, hid); if (!r.ok) return r;
+    this.snapshot();
+    const L = this._detach(id), p = this.P(L.pi), d = this.def(id);
+    if (d.limited) p.limitedTurn = this.s.turn;
+    if (this.supportNeedsTarget(id)) {
+      const f = this.findH(hid); f.h.support.push(id);
+      this.log("attach", p.name, d.name, this.top(f.h).name);
+    } else {
+      p.archive.push(id);
+      this.log("support", p.name, d.name);
+    }
+    return this.ok({ text: d.text });
+  }
+  useOshi(pi, kind, x) {
+    const r = this.canOshi(pi, kind, x); if (!r.ok) return r;
+    this.snapshot();
+    const p = this.P(pi);
+    for (let i = 0; i < r.cost; i++) p.archive.push(p.holopower.shift());   // 新しく置かれたもの（先頭）から
+    if (kind === "sp") p.spUsed = true; else p.oshiTurn = this.s.turn;
+    this.log("oshi", p.name, r.sk.name, r.cost);
+    return this.ok({ text: r.sk.text, name: r.sk.name });
+  }
+
+  // ------------------------------------------------------------ パフォーマンス
+  arts(hid, i, targetHid, bonus = 0) {
+    const r = this.canArts(hid, i, targetHid); if (!r.ok) return r;
+    const g = this.findH(targetHid);
+    if (!g && !this.s.solo) return this.err("e_target");
+    this.snapshot();
+    const f = this.findH(hid);
+    if (!g) {   // 一人回し：相手がいないので数値だけ記録
+      const dm = this.artsDamage(hid, i, null, bonus);
+      f.h.arts = this.s.turn;
+      this.log("arts", this.P(f.pi).name, this.top(f.h).name, this.top(f.h).arts[i].name, "-", dm.total, 0);
+      return this.ok({ dmg: dm, down: false, text: this.top(f.h).arts[i].text });
+    }
+    const dm = this.artsDamage(hid, i, targetHid, bonus);
+    f.h.arts = this.s.turn;
+    const a = this.top(f.h).arts[i];
+    this.log("arts", this.P(f.pi).name, this.top(f.h).name, a.name, this.top(g.h).name, dm.total, dm.tokkou);
+    const down = this._damage(g.h, dm.total, { byArts: true });
+    return this.ok({ dmg: dm, down, text: a.text });
+  }
+  _damage(h, n, opt = {}) {
+    h.dmg = Math.max(0, h.dmg + n);
+    if (n > 0 && h.dmg >= this.hpOf(h)) { this._down(h, opt); return true; }
+    return false;
+  }
+  _down(h, opt = {}) {
+    const pi = h.owner, p = this.P(pi), d = this.top(h);
+    this.log("down", p.name, d.name);
+    this._removeHFromStage(h, "archive");
+    if (opt.noLife) { this._checkWin(); return; }
+    const loss = d.lifeLoss || 1;
+    for (let i = 0; i < loss; i++) {
+      p.lifeLost++;
+      if (!p.life.length) break;
+      const card = p.life.shift();
+      if (this.allH(pi).length) this.s.pending.push({ kind: "lifeCheer", p: pi, card });
+      else p.archive.push(card);
+    }
+    this._checkWin();
+  }
+
+  // ------------------------------------------------------------ 手動操作（効果の反映用。ルールのチェックはしない）
+  _m(fn) { this.snapshot(); const r = fn(); this._checkWin(); return r || this.ok(); }
+  mDraw(pi, n = 1) { return this._m(() => { this._draw(pi, n); this.log("mDraw", this.P(pi).name, n); }); }
+  mMove(id, dest, pi) {
+    return this._m(() => {
+      const L = this.locate(id); if (!L) return this.err("e_target");
+      if (typeof dest === "object") {
+        const f = this.findH(dest.hid); if (!f) return this.err("e_target");
+        this._detach(id);
+        if (dest.as === "cheer") f.h.cheers.push(id); else if (dest.as === "stack") f.h.cards.push(id); else f.h.support.push(id);
+        this.log("mAttach", this.P(f.pi).name, this.def(id).name, this.top(f.h).name);
+        return;
+      }
+      const owner = pi ?? this.s.cards[id].owner;
+      this._detach(id); this._put(id, owner, dest);
+      this.log("mMove", this.P(owner).name, this.def(id).name, dest);
+    });
+  }
+  mPlaceH(id, pos) {
+    return this._m(() => {
+      const L = this.locate(id); if (!L) return this.err("e_target");
+      const pi = this.s.cards[id].owner, p = this.P(pi);
+      if (pos === "back" && this.stageCount(pi) >= 6 && this.s.strict) return this.err("e_stage");
+      this._detach(id);
+      const h = this._newH(id, pi);
+      if (pos === "center" && p.center) this._setPos(pi, p.center, "back");
+      if (pos === "collab" && p.collab) this._setPos(pi, p.collab, "back");
+      this._setPos(pi, h, pos);
+      this.log("mPlace", p.name, this.def(id).name, pos);
+    });
+  }
+  mMoveH(hid, pos) {
+    return this._m(() => {
+      const f = this.findH(hid); if (!f) return this.err("e_target");
+      const p = this.P(f.pi);
+      const occ = pos === "center" ? p.center : pos === "collab" ? p.collab : null;
+      if (occ && occ !== f.h) this._setPos(f.pi, occ, f.pos === "back" ? "back" : f.pos);
+      this._setPos(f.pi, f.h, pos);
+      this.log("mMoveH", p.name, this.top(f.h).name, pos);
+    });
+  }
+  mRemoveH(hid, dest) {
+    return this._m(() => {
+      const f = this.findH(hid); if (!f) return this.err("e_target");
+      const name = this.top(f.h).name;
+      this._removeHFromStage(f.h, dest);
+      this.log("mRemoveH", this.P(f.pi).name, name, dest);
+    });
+  }
+  mDamage(hid, n, opt = {}) {
+    return this._m(() => {
+      const f = this.findH(hid); if (!f) return this.err("e_target");
+      this.log("mDamage", this.P(f.pi).name, this.top(f.h).name, n);
+      this._damage(f.h, n, opt);
+    });
+  }
+  mRest(hid) { return this._m(() => { const f = this.findH(hid); if (f) { f.h.rest = !f.h.rest; this.log("mRest", this.P(f.pi).name, this.top(f.h).name, f.h.rest); } }); }
+  mShuffle(pi, zone = "deck") { return this._m(() => { this.shuffle(this.P(pi)[zone]); this.log("mShuffle", this.P(pi).name, zone); }); }
+  mMod(hid, val) { return this._m(() => { const f = this.findH(hid); if (f) { this.s.mods.push({ hid, val, turn: this.s.turn }); this.log("mMod", this.P(f.pi).name, this.top(f.h).name, val); } }); }
+  mDice(pi) { this.snapshot(); const v = 1 + Math.floor(this._rand() * 6); this.log("dice", this.P(pi).name, v); return this.ok({ value: v }); }
+  mCheerTop(pi, hid) {
+    return this._m(() => {
+      const p = this.P(pi), f = this.findH(hid);
+      if (!p.cheerDeck.length || !f) return this.err("e_target");
+      const id = p.cheerDeck.shift(); f.h.cheers.push(id);
+      this.log("mAttach", p.name, this.def(id).name, this.top(f.h).name);
+    });
+  }
+  mLifeToH(pi, hid) {
+    return this._m(() => {
+      const p = this.P(pi), f = this.findH(hid);
+      if (!p.life.length || !f) return this.err("e_target");
+      const id = p.life.shift(); f.h.cheers.push(id); p.lifeLost++;
+      this.log("lifeCheer", p.name, this.s.cards[id].no, this.top(f.h).name);
+    });
+  }
+  /** 準備やターンの進行を手動で進める（一人回し向け） */
+  mNextStep() {
+    if (this.s.pending.length) return this.err("e_phase");
+    if (this.s.step === "main") return this.endMain();
+    if (this.s.step === "performance") return this.endTurn();
+    this.snapshot(); this._advance(); return this.ok();
+  }
+}

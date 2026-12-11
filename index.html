@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>ホロカ シミュレーター / holoca Simulator</title>
+<meta name="description" content="hololive OFFICIAL CARD GAME の非公式シミュレーター（デッキ構築・パック開封・確率計算・一人回し・対戦）">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="appTitle">ホロカ シミュレーター</h1>
+  <nav id="tabs" class="tabs">
+    <button data-tab="deck" class="on" id="tabDeck"></button>
+    <button data-tab="pack" id="tabPack"></button>
+    <button data-tab="prob" id="tabProb"></button>
+    <button data-tab="solo" id="tabSolo"></button>
+    <button data-tab="battle" id="tabBattle"></button>
+  </nav>
+  <div class="hdr-r">
+    <label><span id="edLbl"></span>
+      <select id="edition"><option value="ja"></option><option value="en"></option></select>
+    </label>
+    <button id="langBtn" class="small"></button>
+  </div>
+</header>
+<main>
+  <div id="status" class="status"></div>
+  <section id="view-deck" class="view"></section>
+  <section id="view-pack" class="view" hidden></section>
+  <section id="view-prob" class="view" hidden></section>
+  <section id="view-solo" class="view" hidden></section>
+  <section id="view-battle" class="view" hidden></section>
+</main>
+<footer class="foot"><span id="foot"></span> <span id="dataAt"></span></footer>
+<dialog id="modal"><div id="modalBody"></div><form method="dialog"><button id="modalClose" class="small"></button></form></dialog>
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

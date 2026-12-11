@@ -1,0 +1,175 @@
+// カードデータの読み込みと検索
+import { t } from "./i18n.js";
+
+export const COLORS = ["white", "green", "red", "blue", "purple", "yellow"];
+export const COLOR_HEX = { white: "#f2f2f2", green: "#43b05c", red: "#e0474c", blue: "#3b82f6", purple: "#9b59d0", yellow: "#f2c230", any: "#9aa3ad" };
+export const BLOOMS = ["Debut", "1st", "2nd", "Spot"];
+export const BASE_RARES = ["C", "U", "R", "RR", "OSR"];
+export const RARE_ORDER = ["SEC", "OUR", "UR", "HR", "SY", "SR", "S", "OSR", "RR", "R", "U", "C", "P"];
+export const RESTRICTED = { "hBP01-030": 1, "hBP07-101": 1 };   // 制限カード（2026-06-19 施行）。改定時はここを更新
+
+export const SITES = { ja: "https://hololive-official-cardgame.com", en: "https://en.hololive-official-cardgame.com" };
+
+export class CardDB {
+  constructor(json, edition) {
+    this.edition = edition;
+    this.site = json.site || SITES[edition];
+    this.generatedAt = json.generated_at || "";
+    this.products = json.products || [];
+    this.cards = json.cards || [];
+    this.prints = json.prints || [];
+    this.byNo = new Map();
+    this.cards.forEach((c, i) => { c._i = i; this.byNo.set(c.no, c); });
+    this.printsByNo = new Map();
+    for (const p of this.prints) {
+      if (!this.printsByNo.has(p.no)) this.printsByNo.set(p.no, []);
+      this.printsByNo.get(p.no).push(p);
+    }
+    for (const [, list] of this.printsByNo) list.sort((a, b) => rareRank(b.rare) - rareRank(a.rare));   // 基本レアリティを先に
+    this.productByCode = new Map(this.products.map(p => [p.code, p]));
+    this.cardSets = new Map();
+    for (const p of this.prints) {
+      if (!this.cardSets.has(p.no)) this.cardSets.set(p.no, new Set());
+      p.sets.forEach(s => this.cardSets.get(p.no).add(s));
+    }
+  }
+  get(no) { return this.byNo.get(no); }
+  basePrint(no) {
+    const list = this.printsByNo.get(no) || [];
+    return list.find(p => BASE_RARES.includes(p.rare)) || list[0] || null;
+  }
+  img(printOrNo) {
+    const p = typeof printOrNo === "string" ? this.basePrint(printOrNo) : printOrNo;
+    return p && p.img ? (p.img.startsWith("http") ? p.img : this.site + p.img) : "";
+  }
+  detailUrl(no) {
+    const p = this.basePrint(no);
+    return p && p.id ? `${this.site}/cardlist/?id=${p.id}` : `${this.site}/cardlist/`;
+  }
+  search(f = {}) {
+    const q = norm(f.q || "");
+    return this.cards.filter(c => {
+      if (f.type) {
+        if (f.type === "buzz") { if (!c.buzz) return false; }
+        else if (f.type.startsWith("sub_")) { if (c.type !== "support" || c.sub !== f.type.slice(4)) return false; }
+        else if (c.type !== f.type) return false;
+      }
+      if (f.color) {
+        if (f.color === "colorless") { if ((c.color || []).length) return false; }
+        else if (!(c.color || []).includes(f.color)) return false;
+      }
+      if (f.bloom && c.bloom !== f.bloom) return false;
+      if (f.set && !(this.cardSets.get(c.no) || new Set()).has(f.set)) return false;
+      if (q) {
+        const hay = norm(c.name + " " + c.no + " " + (c.tags || []).join(" ") + (f.text ? " " + cardText(c) : ""));
+        if (!q.split(/\s+/).every(w => hay.includes(w))) return false;
+      }
+      return true;
+    });
+  }
+}
+
+export function rareRank(r) { const i = RARE_ORDER.indexOf(r); return i < 0 ? -1 : i; }
+
+// ひらがな⇔カタカナ・全角半角・大文字小文字をそろえる
+export function norm(s) {
+  return (s || "").normalize("NFKC").toLowerCase()
+    .replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+}
+
+export function cardText(c) {
+  const parts = [];
+  (c.skills || []).forEach(s => parts.push(s.name, s.text));
+  (c.keywords || []).forEach(k => parts.push(k.name, k.text));
+  (c.arts || []).forEach(a => parts.push(a.name, a.text));
+  if (c.extra) parts.push(c.extra);
+  if (c.text) parts.push(c.text);
+  return parts.join(" ");
+}
+
+export function typeLabel(c) {
+  if (c.type === "support") return t("support") + (c.sub ? "・" + t("sub_" + c.sub) : "") + (c.limited ? "・LIMITED" : "");
+  if (c.type === "holomem") return (c.buzz ? t("buzz") + " " : "") + t("holomem");
+  return t(c.type);
+}
+
+export function colorName(col) { return col === "any" ? t("any") : t(col); }
+
+export function colorDots(cols) {
+  return (cols || []).map(c => `<i class="dot" style="--c:${COLOR_HEX[c] || "#888"}" title="${colorName(c)}"></i>`).join("");
+}
+
+export function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+// カードの名前で「〈名前〉としても扱う」を含めた名前の集合
+export function namesOf(c) {
+  const s = new Set([c.name]);
+  const ex = c.extra || "";
+  if (/としても扱う|also regarded as/i.test(ex)) for (const m of ex.matchAll(/〈([^〉]+)〉/g)) s.add(m[1]);
+  return s;
+}
+
+const cache = {};
+export async function loadDB(edition) {
+  if (cache[edition]) return cache[edition];
+  const res = await fetch(`data/${edition}/cards.json`, { cache: "no-cache" });
+  if (!res.ok) throw new Error(res.status);
+  const db = new CardDB(await res.json(), edition);
+  cache[edition] = db;
+  return db;
+}
+
+let rates = null;
+export async function loadRates() {
+  if (rates) return rates;
+  try { rates = await (await fetch("data/pack_rates.json", { cache: "no-cache" })).json(); }
+  catch { rates = { default: { packSize: 8, packsPerBox: 12, slots: [], hits: {} }, sets: {} }; }
+  return rates;
+}
+
+// カード画像（読めないときは文字のカードにする）
+export function cardImgHTML(db, no, opts = {}) {
+  const c = db.get(no);
+  const src = opts.print ? db.img(opts.print) : db.img(no);
+  const name = c ? c.name : no;
+  const alt = esc(name);
+  const fallback = c ? fallbackHTML(c) : esc(no);
+  return `<div class="cimg ${opts.cls || ""}" data-no="${esc(no)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${alt}" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<div class="fb">${fallback}</div></div>`;
+}
+
+function fallbackHTML(c) {
+  const top = c.type === "holomem" ? `${c.bloom || ""} HP${c.hp || ""}` : c.type === "oshi" ? `LIFE ${c.life}` : typeLabel(c);
+  return `<b>${esc(c.name)}</b><small>${esc(top)}</small><span class="fbdots">${colorDots(c.color)}</span><small>${esc(c.no)}</small>`;
+}
+
+export function cardDetailHTML(db, no) {
+  const c = db.get(no);
+  if (!c) return esc(no);
+  const row = (k, v) => v ? `<tr><th>${esc(k)}</th><td>${v}</td></tr>` : "";
+  let h = `<div class="detail"><div class="dimg">${cardImgHTML(db, no)}</div><div class="dtxt">`;
+  h += `<h3>${esc(c.name)}</h3><p class="muted">${esc(c.no)}　${esc(typeLabel(c))}</p><table>`;
+  h += row(t("life"), c.life);
+  h += row(t("hp"), c.hp);
+  h += row(t("bloomLv"), esc(c.bloom));
+  if (c.color) h += row(t("colorLbl"), colorDots(c.color) + " " + esc((c.color || []).map(colorName).join("")));
+  if (c.baton) h += row(t("baton"), colorDots(c.baton));
+  h += row(t("tags"), esc((c.tags || []).join(" ")));
+  h += `</table>`;
+  for (const s of c.skills || []) {
+    h += `<div class="blk"><b>${esc(s.kind === "sp" ? t("spSkill") : s.kind === "oshi" ? t("oshiSkill") : s.label)}</b> [${esc(s.cost)}] <b>${esc(s.name)}</b> ${s.limit ? `<small>(${s.limit === "turn" ? "1/Turn" : "1/Game"})</small>` : ""}<p>${nl(s.text)}</p></div>`;
+  }
+  for (const k of c.keywords || []) h += `<div class="blk"><b>${esc(t("kw_" + k.kind))}</b> <b>${esc(k.name)}</b><p>${nl(k.text)}</p></div>`;
+  for (const a of c.arts || []) {
+    h += `<div class="blk"><b>${esc(t("arts"))}</b> ${colorDots(a.cost)} <b>${esc(a.name)}</b> ${a.dmg}${a.plus ? "+" : ""}`;
+    if (a.tokkou && a.tokkou.length) h += ` <small>${esc(t("tokkou"))}: ${a.tokkou.map(x => colorName(x.color) + "+" + x.val).join(" ")}</small>`;
+    h += `${a.text ? `<p>${nl(a.text)}</p>` : ""}</div>`;
+  }
+  if (c.extra) h += `<div class="blk"><b>${esc(t("extra"))}</b><p>${nl(c.extra)}</p></div>`;
+  if (c.text) h += `<div class="blk"><p>${nl(c.text)}</p></div>`;
+  h += `<p><a href="${esc(db.detailUrl(no))}" target="_blank" rel="noopener noreferrer">${esc(t("officialDetail"))}</a></p></div></div>`;
+  return h;
+}
+
+function nl(s) { return esc(s).replace(/\n/g, "<br>"); }

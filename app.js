@@ -1,0 +1,106 @@
+// 画面全体（タブ・版の切り替え・共通の小物）
+import { t, lang, setLang } from "./i18n.js";
+import { loadDB, cardDetailHTML, esc } from "./data.js";
+import { DeckView, decodeDeck, emptyDeck } from "./deck.js";
+import { PackView } from "./pack.js";
+import { ProbView } from "./prob.js";
+import { BoardView } from "./board.js";
+
+const $ = id => document.getElementById(id);
+
+export const App = {
+  edition: "ja",
+  db: null,
+  deck: emptyDeck(),
+  views: {},
+  tab: "deck",
+  showCard(no) {
+    if (!this.db) return;
+    $("modalBody").innerHTML = cardDetailHTML(this.db, no);
+    $("modal").showModal();
+  },
+  modal(html, onReady) {
+    $("modalBody").innerHTML = html;
+    $("modal").showModal();
+    if (onReady) onReady($("modalBody"));
+  },
+  closeModal() { $("modal").close(); },
+  toast(msg, ms = 2600) {
+    const el = $("toast");
+    el.innerHTML = esc(msg).replace(/\n/g, "<br>");
+    el.hidden = false;
+    clearTimeout(this._tt);
+    this._tt = setTimeout(() => { el.hidden = true; }, ms);
+  },
+  goto(tab) {
+    this.tab = tab;
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    for (const k of Object.keys(this.views)) $("view-" + k).hidden = k !== tab;
+    const v = this.views[tab];
+    if (v && v.show) v.show();
+  },
+  setDeck(d) { this.deck = d; for (const v of Object.values(this.views)) if (v.onDeck) v.onDeck(); },
+};
+
+function applyTexts() {
+  document.documentElement.lang = lang();
+  for (const id of ["appTitle", "tabDeck", "tabPack", "tabProb", "tabSolo", "tabBattle"]) $(id).textContent = t(id);
+  $("edLbl").textContent = t("edition") + " ";
+  $("edition").options[0].textContent = t("edJa");
+  $("edition").options[1].textContent = t("edEn");
+  $("langBtn").textContent = t("uiLang");
+  $("modalClose").textContent = t("close");
+  $("foot").textContent = t("unofficial");
+  document.title = t("appTitle");
+}
+
+async function loadEdition(ed) {
+  App.edition = ed;
+  try { localStorage.setItem("hs.edition", ed); } catch {}
+  $("edition").value = ed;
+  $("status").textContent = t("loading");
+  $("status").hidden = false;
+  try {
+    App.db = await loadDB(ed);
+    $("status").hidden = true;
+    $("dataAt").textContent = App.db.generatedAt ? `｜${t("dataAt")}: ${App.db.generatedAt}` : "";
+  } catch (e) {
+    App.db = null;
+    $("status").textContent = t("loadFail");
+    return;
+  }
+  for (const v of Object.values(App.views)) if (v.onDB) v.onDB();
+}
+
+function init() {
+  applyTexts();
+  App.views = {
+    deck: new DeckView($("view-deck"), App),
+    pack: new PackView($("view-pack"), App),
+    prob: new ProbView($("view-prob"), App),
+    solo: new BoardView($("view-solo"), App, "solo"),
+    battle: new BoardView($("view-battle"), App, "battle"),
+  };
+  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => App.goto(b.dataset.tab)));
+  $("edition").addEventListener("change", e => loadEdition(e.target.value));
+  $("langBtn").addEventListener("click", () => {
+    setLang(lang() === "ja" ? "en" : "ja");
+    applyTexts();
+    for (const v of Object.values(App.views)) if (v.onLang) v.onLang();
+  });
+  // 共有URL（#deck=…）で開いたらデッキを読み込む
+  const m = location.hash.match(/deck=([^&]+)/);
+  let ed = null;
+  try { ed = localStorage.getItem("hs.edition"); } catch {}
+  const q = new URLSearchParams(location.search).get("ed");
+  if (q === "ja" || q === "en") ed = q;
+  if (m) {
+    const d = decodeDeck(decodeURIComponent(m[1]));
+    if (d) { App.deck = d; if (d.edition) ed = d.edition; }
+  }
+  const tabQ = new URLSearchParams(location.search).get("tab");
+  loadEdition(ed === "en" ? "en" : "ja").then(() => { if (tabQ && App.views[tabQ]) App.goto(tabQ); });
+}
+
+window.holocaApp = App;   // 動作確認・デバッグ用
+init();
