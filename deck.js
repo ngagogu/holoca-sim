@@ -1,6 +1,6 @@
 // デッキ構築
 import { t } from "./i18n.js";
-import { esc, cardImgHTML, colorDots, typeLabel, BLOOMS, COLORS, RESTRICTED } from "./data.js";
+import { esc, cardImgHTML, colorDots, typeLabel, BLOOMS, COLORS, RESTRICTED, prodLabel } from "./data.js";
 import { proxyOn, setProxyOn, openProxyManager } from "./proxy.js";
 
 export function emptyDeck() { return { name: "", oshi: null, main: {}, cheer: {} }; }
@@ -269,7 +269,7 @@ export class DeckView {
           <select id="dtype">${types.map(([v, l]) => opt(v, l, this.f.type)).join("")}</select>
           <select id="dcolor">${opt("", t("allColors"), this.f.color)}${COLORS.map(c => opt(c, t(c), this.f.color)).join("")}${opt("colorless", t("colorless"), this.f.color)}</select>
           <select id="dbloom">${opt("", t("allBloom"), this.f.bloom)}${BLOOMS.map(b => opt(b, b, this.f.bloom)).join("")}</select>
-          <select id="dset">${opt("", t("allSets"), this.f.set)}${prods.map(p => opt(p.code, `${p.code}｜${p.name}`, this.f.set)).join("")}</select>
+          <select id="dset">${opt("", t("allSets"), this.f.set)}${prods.map(p => opt(p.code, prodLabel(p), this.f.set)).join("")}</select>
           <span class="pxctl"><label class="chk"><input id="dpx" type="checkbox"${proxyOn() ? " checked" : ""}>${esc(t("proxyShort"))}</label><button id="dpxm" class="small">${esc(t("proxyManage"))}</button></span>
           <label class="chk" id="docwrap"><input id="doc" type="checkbox"${this.f.oshiColor ? " checked" : ""}>${esc(t("oshiColorOnly"))}</label>
         </div>
@@ -532,7 +532,7 @@ export class DeckView {
     });
     on("dauto", () => {
       const prods = [...db.products].filter(p => p.count).sort((a, b) => (a.cat === "DECKS" ? -1 : 0) - (b.cat === "DECKS" ? -1 : 0) || (b.date || "").localeCompare(a.date || ""));
-      this.app.modal(`<p>${esc(t("autoDeckPick"))}</p><select id="autoset">${prods.map(p => `<option value="${esc(p.code)}">${esc(p.code)}｜${esc(p.name)}</option>`).join("")}</select><p><button id="autook">${esc(t("ok"))}</button></p>`, body => {
+      this.app.modal(`<p>${esc(t("autoDeckPick"))}</p><select id="autoset">${prods.map(p => `<option value="${esc(p.code)}">${esc(prodLabel(p, 40))}</option>`).join("")}</select><p><button id="autook">${esc(t("ok"))}</button></p>`, body => {
         body.querySelector("#autook").addEventListener("click", () => {
           const x = autoDeck(db, body.querySelector("#autoset").value);
           this.app.closeModal();

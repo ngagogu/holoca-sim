@@ -6,6 +6,7 @@
   :root { --bg: #14171f; --fg: #e8ebf2; --muted: #9aa3b5; --line: #2c3240; --pane: #1c212c; }
 }
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
@@ -397,4 +398,21 @@ label.sw input { margin: 0; }
   .pxform { grid-template-columns: 1fr; }
   .pximg { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
   .pximg .cimg { --card-w: 110px; }
+}
+
+/* 長い選択肢や名前で画面が横に広がらないように */
+select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.deckwrap > *, .board-wrap > *, .pane, .setup-box, .pside, .stage { min-width: 0; }
+.row > label, .filters > *, .row > * { min-width: 0; max-width: 100%; }
+.row > label { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.row > label > select { flex: 1 1 auto; }
+.dlist .nm small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 699px) {
+  .conds select.ck { max-width: 38vw; }
+  .conds select.cb { max-width: 24vw; }
+  .conds input.num { width: 3.2em; }
+  .conds th, .conds td { padding: 3px 3px; }
+}
+@media (pointer: coarse) {
+  .tile .info-btn { min-height: 0; width: 22px; height: 22px; padding: 0; font-size: 12px; }
 }

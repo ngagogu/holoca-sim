@@ -1,6 +1,6 @@
 // パック開封シミュレーター
 import { t } from "./i18n.js";
-import { esc, cardImgHTML, loadRates, rareRank, RARE_ORDER } from "./data.js";
+import { esc, cardImgHTML, loadRates, rareRank, RARE_ORDER, prodLabel } from "./data.js";
 import { buildPools, openPack, effectiveRates } from "./packcore.js";
 
 const HIT = new Set(["SEC", "OUR", "UR", "HR", "SY", "SR", "S", "OSR", "RR"]);
@@ -37,7 +37,7 @@ export class PackView {
     const rares = Object.keys(pools).sort((a, b) => rareRank(a) - rareRank(b));
     this.el.innerHTML = `
       <div class="row wrap">
-        <label>${esc(t("packSet"))} <select id="pset">${bs.map(b => `<option value="${esc(b.code)}"${b.code === this.set ? " selected" : ""}>${esc(b.code)}｜${esc(b.name)}</option>`).join("")}</select></label>
+        <label>${esc(t("packSet"))} <select id="pset">${bs.map(b => `<option value="${esc(b.code)}"${b.code === this.set ? " selected" : ""}>${esc(prodLabel(b))}</option>`).join("")}</select></label>
         <button id="p1">${esc(t("open1"))}</button>
         <button id="pbox">${esc(t("openBox"))}</button>
         <label>${esc(t("openN"))} <input id="pn" type="number" min="1" max="100" value="10" class="num"></label><button id="pnb" class="small">▶</button>

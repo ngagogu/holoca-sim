@@ -97,6 +97,13 @@ export class CardDB {
   }
 }
 
+/** 弾の表示名（長すぎる名前は短くする。選択肢が画面からはみ出さないように） */
+export function prodLabel(p, max = 26) {
+  let n = (p.name || "").replace(/^【[^】]*】\s*/, "").replace(/hololive OFFICIAL CARD GAME\s*/i, "").trim() || p.name || "";
+  if (n.length > max) n = n.slice(0, max - 1) + "…";
+  return `${p.code}｜${n}`;
+}
+
 export function rareRank(r) { const i = RARE_ORDER.indexOf(r); return i < 0 ? -1 : i; }
 
 // ひらがな⇔カタカナ・全角半角・大文字小文字をそろえる

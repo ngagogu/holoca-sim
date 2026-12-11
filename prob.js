@@ -51,14 +51,14 @@ export class ProbView {
       </div>
       ${count(d.main) ? (issues.length ? `<p class="ng small">⚠ ${issues.map(esc).join(" / ")}</p>` : "") : `<p class="ng">${esc(t("needDeck"))}</p>`}
       <h3>${esc(t("condTitle"))}</h3>
-      <table class="tbl conds"><tr><th>${esc(t("target"))}</th><th>${esc(t("minCount"))}</th><th>${esc(t("byTurn"))}</th><th>%</th><th></th></tr>
+      <div class="scroll-x"><table class="tbl conds"><tr><th>${esc(t("target"))}</th><th>${esc(t("minCount"))}</th><th>${esc(t("byTurn"))}</th><th>%</th><th></th></tr>
       ${this.conds.map((c, i) => `<tr data-i="${i}">
         <td><select class="ck">${tg.map(([k, l]) => `<option value="${esc(k)}"${k === c.key ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></td>
         <td><input class="cm num" type="number" min="1" max="20" value="${c.min}"></td>
         <td><select class="cb">${turnOpts(Math.min(c.by, this.turns))}</select></td>
         <td><b>${this.result ? pct(this.result.conds[i]) : "-"}</b></td>
         <td><button class="small cdel">×</button></td></tr>`).join("")}
-      </table>
+      </table></div>
       <div class="row"><button id="padd" class="small">${esc(t("addCond"))}</button><button id="prun" ${count(d.main) ? "" : "disabled"}>${esc(t("run"))}</button></div>
       <div id="pres"></div>`;
     const q = s => this.el.querySelector(s);
