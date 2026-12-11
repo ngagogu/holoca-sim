@@ -43,10 +43,18 @@ const ZN = {
 export class BoardView {
   constructor(el, app, mode) {
     this.el = el; this.app = app; this.mode = mode;
-    this.g = null; this.cfg = { d0: "current", d1: "current", cpu: true, first: "random", strict: mode === "battle", hide: true };
+    this.g = null; this.cfg = { d0: "current", d1: "current", cpu: true, first: "random", strict: mode === "battle", hide: true, undo: true };
+    try { const u = localStorage.getItem("hs.undo." + mode); if (u !== null) this.cfg.undo = u === "1"; } catch {}
     this.sel = new Set(); this.setupCenter = null; this.pick = null; this.ask = null; this.cpuTimer = null; this.detailNo = null;
     document.addEventListener("keydown", e => {
-      if (e.key !== "Escape" || this.el.hidden || !this.g) return;
+      if (this.el.hidden || !this.g) return;
+      const tag = (e.target && e.target.tagName) || "";
+      if ((e.ctrlKey || e.metaKey) && !/INPUT|TEXTAREA|SELECT/.test(tag) && this.cfg.undo) {
+        const k = e.key.toLowerCase();
+        if (k === "z" && !e.shiftKey) { e.preventDefault(); this.doUndo(); return; }
+        if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); this.doRedo(); return; }
+      }
+      if (e.key !== "Escape") return;
       if (this.menuOpen) { this.closeMenu(); return; }
       if (this.pick || this.ask) { this.pick = null; this.ask = null; this.render(); }
     });
@@ -84,7 +92,8 @@ export class BoardView {
       </div>
       <div class="row wrap"><label>${esc(t("firstPlayer"))} <select id="sfirst">${[["random", t("random")], ["0", t("player1")], ["1", t("player2")]].map(([v, l]) => `<option value="${v}"${c.first === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label class="chk"><input id="shide" type="checkbox"${c.hide ? " checked" : ""}>${esc(t("hideHand"))}</label></div>` : ""}
-      <div class="row wrap"><label class="chk"><input id="sstrict" type="checkbox"${c.strict ? " checked" : ""}>${esc(t("strict"))}</label></div>
+      <div class="row wrap"><label class="chk"><input id="sstrict" type="checkbox"${c.strict ? " checked" : ""}>${esc(t("strict"))}</label>
+        <label class="chk"><input id="sundo" type="checkbox"${c.undo ? " checked" : ""}>${esc(t("undoUse"))}</label></div>
       <p class="muted small">${esc(t("effectNote"))}</p>
       <button id="sstart">${esc(t("start"))}</button></div>`;
     const q = s => this.el.querySelector(s);
@@ -96,6 +105,7 @@ export class BoardView {
       q("#shide").addEventListener("change", e => { c.hide = e.target.checked; });
     }
     q("#sstrict").addEventListener("change", e => { c.strict = e.target.checked; });
+    q("#sundo").addEventListener("change", e => this.setUndo(e.target.checked));
     q("#sstart").addEventListener("click", () => this.start());
   }
   start() {
@@ -135,7 +145,8 @@ export class BoardView {
         ${phase === "main" ? `<button id="bperf">${esc(s.solo && g.firstPlayerFirstTurn() || (s.strict && g.firstPlayerFirstTurn()) ? t("endTurn") : t("toPerformance"))}</button>` : ""}
         ${phase === "performance" ? `<button id="bend">${esc(t("endTurn"))}</button>` : ""}
         <button id="blogBtn" class="small">${esc(t("logBtn"))}</button>
-        <button id="bundo" class="small">${esc(t("undo"))}</button>
+        ${this.cfg.undo ? `<span class="undo-g"><button id="bundo" class="small"${g.canUndo() ? "" : " disabled"} title="Ctrl+Z">↶ ${esc(t("undo"))}</button><button id="bredo" class="small"${g.canRedo() ? "" : " disabled"} title="Ctrl+Y">↷ ${esc(t("redo"))}</button><button id="brew" class="small"${g.canUndo() ? "" : " disabled"}>⏪ ${esc(t("rewind"))}</button></span>` : ""}
+        <label class="sw small" title="${esc(t("undoUse"))}"><input id="bundoSw" type="checkbox"${this.cfg.undo ? " checked" : ""}><span>${esc(t("rewind"))} ${esc(this.cfg.undo ? "ON" : "OFF")}</span></label>
         <button id="bdice" class="small">🎲 ${esc(t("a_dice"))}</button>
         <button id="brestart" class="small">${esc(t("restart"))}</button>
       </div>
@@ -154,7 +165,10 @@ export class BoardView {
     const logEl = this.el.querySelector("#blog"); logEl.scrollTop = logEl.scrollHeight;
     const q = s2 => this.el.querySelector(s2);
     q("#blogBtn").addEventListener("click", () => { this.showLog = !this.showLog; q(".side").classList.toggle("show", this.showLog); if (this.showLog) q(".side").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
-    q("#bundo").addEventListener("click", () => { if (g.undo()) { this.clearModes(); this.render(); } });
+    if (q("#bundo")) q("#bundo").addEventListener("click", () => this.doUndo());
+    if (q("#bredo")) q("#bredo").addEventListener("click", () => this.doRedo());
+    if (q("#brew")) q("#brew").addEventListener("click", () => this.rewindDialog());
+    q("#bundoSw").addEventListener("change", e => { this.setUndo(e.target.checked); this.render(); });
     q("#bdice").addEventListener("click", () => { const r = g.mDice(s.active); this.app.toast("🎲 " + r.value); this.render(); });
     q("#brestart").addEventListener("click", () => { clearTimeout(this.cpuTimer); this.g = null; this.render(); });
     if (q("#bperf")) q("#bperf").addEventListener("click", () => this.act(g.endMain()));
@@ -559,6 +573,46 @@ export class BoardView {
   closeMenu() {
     if (this.menuOpen) { this.menuOpen.remove(); this.menuOpen = null; }
     if (this._close) { document.removeEventListener("pointerdown", this._close); this._close = null; }
+  }
+
+  // ------------------------------------------------------------ 巻き戻し
+  setUndo(on) {
+    this.cfg.undo = !!on;
+    try { localStorage.setItem("hs.undo." + this.mode, on ? "1" : "0"); } catch {}
+  }
+  /** その地点で判断するのが CPU か（CPU 戦では CPU の判断の地点には止まらない） */
+  cpuPoint(who) { return this.cpu !== null && who === this.cpu; }
+  whoNow() { const s = this.g.s; return s.pending[0] ? s.pending[0].p : s.active; }
+  doUndo() {
+    const g = this.g;
+    if (!this.cfg.undo || !g || !g.canUndo()) return;
+    clearTimeout(this.cpuTimer);
+    g.undo();
+    while (g.canUndo() && (this.cpuPoint(this.whoNow()) || g.s.step === "over")) g.undo();
+    this.clearModes(); this.render();
+  }
+  doRedo() {
+    const g = this.g;
+    if (!this.cfg.undo || !g || !g.canRedo()) return;
+    clearTimeout(this.cpuTimer);
+    g.redo();
+    while (g.canRedo() && this.cpuPoint(this.whoNow()) && g.s.step !== "over") g.redo();
+    this.clearModes(); this.render();
+  }
+  rewindDialog() {
+    const g = this.g;
+    const pts = g.points().filter(p => !this.cpuPoint(p.who));
+    if (!pts.length) return;
+    const html = `<h3>⏪ ${esc(t("rewind"))}</h3><p class="small muted">${esc(t("rewindHelp"))}</p>
+      <div class="rewind">${pts.map(p => `<button class="rw" data-k="${p.k}"><span class="rt">${esc(t("turn", p.turn || 0))}｜${esc(g.P(p.who) ? g.P(p.who).name : "")}</span>
+        <span class="rl">${esc(!p.log ? t("ph_" + (p.nextStep === "performance" ? "performance" : "main")) : p.log.k === "turn" ? t("endTurnTo", p.log.a[0]) : this.fmtLog(p.log))}</span></button>`).join("")}</div>`;
+    this.app.modal(html, body => body.addEventListener("click", e => {
+      const b = e.target.closest("button.rw"); if (!b) return;
+      clearTimeout(this.cpuTimer);
+      g.rewindTo(+b.dataset.k);
+      this.app.closeModal(); this.clearModes(); this.render();
+      this.app.toast(t("rewound"));
+    }));
   }
 
   // ------------------------------------------------------------ CPU

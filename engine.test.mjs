@@ -213,3 +213,30 @@ test("開封：1パック8枚、当たり枠", () => {
   assert.equal(pack.length, 8);
   assert.ok(pack.some(p => p.rare === "SR"), "期待値12/BOX→毎パック当たり");
 });
+
+test("巻き戻し：元に戻す・やり直す・地点指定", () => {
+  const g = setupGame();
+  const h0 = g.P(0).hand.length;
+  g.mDraw(0, 1); g.mDraw(0, 2); g.mDraw(0, 3);
+  assert.equal(g.P(0).hand.length, h0 + 6);
+  g.undo(); assert.equal(g.P(0).hand.length, h0 + 3);
+  g.undo(); assert.equal(g.P(0).hand.length, h0 + 1);
+  assert.ok(g.canRedo());
+  g.redo(); assert.equal(g.P(0).hand.length, h0 + 3);
+  g.redo(); assert.equal(g.P(0).hand.length, h0 + 6);
+  assert.equal(g.canRedo(), false);
+  // 地点一覧（新しい順）。先頭は直前の操作の前
+  const pts = g.points();
+  assert.equal(pts[0].log.k, "mDraw"); assert.equal(pts[0].log.a[1], 3);
+  const p2 = pts.find(p => p.log && p.log.k === "mDraw" && p.log.a[1] === 2);
+  g.rewindTo(p2.k);
+  assert.equal(g.P(0).hand.length, h0 + 1);
+  assert.equal(g.future.length, 2);
+  // 戻った後に別の操作をすると、先の履歴は消える
+  g.mDraw(0, 1);
+  assert.equal(g.canRedo(), false);
+  // 失敗した操作は履歴に残らない
+  const n = g.hist.length;
+  assert.equal(g.resolve({ hid: "nope" }).ok, false);
+  assert.equal(g.hist.length, n);
+});

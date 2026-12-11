@@ -366,3 +366,13 @@ main { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14
 
 /* 相手の伏せた手札は小さく */
 .hidden-hand .cback { width: 26px; flex: 0 0 auto; }
+
+/* 巻き戻し */
+.undo-g { display: inline-flex; gap: 4px; }
+label.sw { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; user-select: none; }
+label.sw input { margin: 0; }
+.rewind { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; min-width: min(520px, 86vw); }
+.rewind .rw { display: flex; gap: 10px; align-items: baseline; text-align: left; background: rgba(127,127,127,.08); color: var(--fg); }
+.rewind .rw:hover { background: rgba(31,156,240,.18); }
+.rewind .rt { flex: 0 0 auto; font-size: 11px; color: var(--muted); min-width: 9em; }
+.rewind .rl { flex: 1; font-size: 13px; }

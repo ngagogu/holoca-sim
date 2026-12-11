@@ -4,6 +4,8 @@
 // アーツ（エールの色・特攻）・ダメージ・ダウン・ライフ・勝敗。
 // カードごとの効果テキストは自動処理しない（手動操作 m* で反映する）。
 
+const HIST_MAX = 400;   // 巻き戻せる操作の数
+
 export const POS = ["center", "collab", "back"];
 
 function mulberry32(a) {
@@ -32,7 +34,8 @@ export class Game {
    */
   constructor(db, decks, opts = {}) {
     this.db = db;
-    this.hist = [];
+    this.hist = [];      // 巻き戻し用の履歴（古い順）
+    this.future = [];    // やり直し用（元に戻した分）
     const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
     const s = this.s = {
       strict: opts.strict !== false, solo: decks.length === 1,
@@ -64,8 +67,49 @@ export class Game {
   opp(i) { return this.s.solo ? null : 1 - i; }
   shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(this._rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
   log(k, ...a) { this.s.log.push({ k, a, t: this.s.turn }); }
-  snapshot() { this.hist.push(JSON.stringify(this.s)); if (this.hist.length > 120) this.hist.shift(); }
-  undo() { if (!this.hist.length) return false; this.s = JSON.parse(this.hist.pop()); return true; }
+  // ---- 巻き戻し：操作の直前の状態を保存しておき、元に戻す・やり直す・地点を選んで戻す
+  _point() {
+    const s = this.s, pd = s.pending[0];
+    return { s: JSON.stringify(s), n: s.log.length, turn: s.turn, step: s.step, who: pd ? pd.p : s.active, pend: pd ? pd.kind : null };
+  }
+  snapshot() {
+    this._savedFuture = this.future;
+    this.hist.push(this._point());
+    if (this.hist.length > HIST_MAX) this.hist.shift();
+    this.future = [];
+  }
+  _dropSnapshot() { this.hist.pop(); this.future = this._savedFuture || []; }   // 失敗した操作の分を取り消す
+  canUndo() { return this.hist.length > 0; }
+  canRedo() { return this.future.length > 0; }
+  undo() {
+    if (!this.hist.length) return false;
+    this.future.push(this._point());
+    this.s = JSON.parse(this.hist.pop().s);
+    return true;
+  }
+  redo() {
+    if (!this.future.length) return false;
+    this.hist.push(this._point());
+    this.s = JSON.parse(this.future.pop().s);
+    return true;
+  }
+  /** 履歴 k 番目（hist の添字）の地点へ戻る */
+  rewindTo(k) {
+    if (k < 0 || k >= this.hist.length) return false;
+    while (this.hist.length > k) this.undo();
+    return true;
+  }
+  /** 戻れる地点の一覧（新しい順）。label はその地点の「次に行った操作」のログ */
+  points() {
+    const out = [];
+    for (let i = this.hist.length - 1; i >= 0; i--) {
+      const h = this.hist[i];
+      const next = i + 1 < this.hist.length ? this.hist[i + 1] : this._point();
+      const log = this.s.log[h.n] || null;   // ログは追記だけなので、今のログで次の操作の記録を引ける
+      out.push({ k: i, turn: h.turn, step: h.step, who: h.who, pend: h.pend, log, nextStep: next.step });
+    }
+    return out;
+  }
   ok(v = {}) { return Object.assign({ ok: true }, v); }
   err(e) { return { ok: false, err: e }; }
 
@@ -208,7 +252,7 @@ export class Game {
     if (!pd) return this.err("e_phase");
     this.snapshot();
     const r = this._resolve(pd, choice || {});
-    if (!r.ok) { this.hist.pop(); return r; }
+    if (!r.ok) { this._dropSnapshot(); return r; }
     this._autoPending();
     return r;
   }
@@ -607,7 +651,13 @@ export class Game {
   }
 
   // ------------------------------------------------------------ 手動操作（効果の反映用。ルールのチェックはしない）
-  _m(fn) { this.snapshot(); const r = fn(); this._checkWin(); return r || this.ok(); }
+  _m(fn) {
+    this.snapshot();
+    const r = fn();
+    if (r && r.ok === false) { this._dropSnapshot(); return r; }
+    this._checkWin();
+    return r || this.ok();
+  }
   mDraw(pi, n = 1) { return this._m(() => { this._draw(pi, n); this.log("mDraw", this.P(pi).name, n); }); }
   mMove(id, dest, pi) {
     return this._m(() => {
