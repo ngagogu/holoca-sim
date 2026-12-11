@@ -5,6 +5,7 @@ import { DeckView, decodeDeck, emptyDeck } from "./deck.js";
 import { PackView } from "./pack.js";
 import { ProbView } from "./prob.js";
 import { BoardView } from "./board.js";
+import { applyProxies } from "./proxy.js";
 
 const $ = id => document.getElementById(id);
 
@@ -40,6 +41,13 @@ export const App = {
     const v = this.views[tab];
     if (v && v.show) v.show();
   },
+  /** プロキシのオンオフ・追加・編集の後に呼ぶ：カードデータに反映して画面を描き直す */
+  async refreshProxies() {
+    const skipped = await applyProxies(this);
+    for (const v of Object.values(this.views)) if (v.render && !v.el.hidden) v.render();
+    for (const v of Object.values(this.views)) if (v.onProxy) v.onProxy();
+    return skipped;
+  },
   setDeck(d) { this.deck = d; for (const v of Object.values(this.views)) if (v.onDeck) v.onDeck(); },
 };
 
@@ -64,6 +72,7 @@ async function loadEdition(ed) {
   $("status").hidden = false;
   try {
     App.db = await loadDB(ed);
+    await applyProxies(App);
     $("status").hidden = true;
     $("dataAt").textContent = App.db.generatedAt ? `｜${t("dataAt")}: ${App.db.generatedAt}` : "";
   } catch (e) {

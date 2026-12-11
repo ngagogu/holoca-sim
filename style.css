@@ -376,3 +376,25 @@ label.sw input { margin: 0; }
 .rewind .rw:hover { background: rgba(31,156,240,.18); }
 .rewind .rt { flex: 0 0 auto; font-size: 11px; color: var(--muted); min-width: 9em; }
 .rewind .rl { flex: 1; font-size: 13px; }
+
+/* プロキシ */
+.pxb { position: absolute; right: 2px; top: 2px; z-index: 3; font-size: 8px; font-weight: bold; letter-spacing: .03em; padding: 0 4px; border-radius: 4px; background: #e07b00; color: #fff; }
+.tile .pxb { right: auto; left: 3px; top: 3px; }
+.pxctl { display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; border-radius: 8px; background: rgba(224,123,0,.12); }
+.pxform { text-align: left; display: grid; grid-template-columns: 180px 1fr; gap: 14px; }
+.pximg .cimg { --card-w: 170px; margin-bottom: 6px; }
+.pxfields label { display: inline-flex; flex-direction: column; gap: 2px; font-size: 12px; margin-right: 6px; }
+.pxfields label.chk { flex-direction: row; align-items: center; }
+.pxfields fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; padding: 6px 8px; }
+.pxfields textarea { width: 100%; }
+.pxfields input:not(.num):not([type=checkbox]) { min-width: 9em; }
+.pxfields .cost { display: inline-flex; min-width: 40px; }
+.pxfields .cbtn { padding: 1px 7px; }
+.cropper { margin-bottom: 10px; padding: 8px; border: 2px solid var(--accent2); border-radius: 10px; background: var(--pane); }
+.cropper .cbox { overflow: hidden; touch-action: none; }
+.cropper canvas { display: block; max-width: 100%; touch-action: none; cursor: crosshair; }
+@media (max-width: 699px) {
+  .pxform { grid-template-columns: 1fr; }
+  .pximg { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+  .pximg .cimg { --card-w: 110px; }
+}

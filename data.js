@@ -34,15 +34,43 @@ export class CardDB {
     }
   }
   get(no) { return this.byNo.get(no); }
+
+  /** プロキシ（発売前カード）を入れ替える。公式に同じ番号があれば公式を優先して入れない。入れなかった番号を返す */
+  setProxies(list, images) {
+    this.proxyImages = images || {};
+    const old = new Set(this.cards.filter(c => c.proxy).map(c => c.no));
+    if (old.size) {
+      this.cards = this.cards.filter(c => !c.proxy);
+      this.prints = this.prints.filter(p => !p.proxy);
+      for (const no of old) { this.byNo.delete(no); this.printsByNo.delete(no); this.cardSets.delete(no); }
+      this.products = this.products.filter(p => p.code !== "PROXY");
+    }
+    const skipped = [];
+    const add = [];
+    for (const raw of list || []) {
+      if (!raw || !raw.no) continue;
+      if (this.byNo.has(raw.no)) { skipped.push(raw.no); continue; }
+      const c = Object.assign({}, raw, { proxy: true });
+      const pr = { no: c.no, rare: c.rare || "PX", img: "proxy:" + c.no, id: "", sets: ["PROXY"], proxy: true };
+      this.cards.push(c); this.prints.push(pr);
+      this.byNo.set(c.no, c); this.printsByNo.set(c.no, [pr]); this.cardSets.set(c.no, new Set(["PROXY"]));
+      add.push(c);
+    }
+    if (add.length) this.products.push({ code: "PROXY", cat: "PROXY", name: "プロキシ / Proxy", date: "9999-12-31", count: add.length });
+    this.productByCode = new Map(this.products.map(p => [p.code, p]));
+    return skipped;
+  }
   basePrint(no) {
     const list = this.printsByNo.get(no) || [];
     return list.find(p => BASE_RARES.includes(p.rare)) || list[0] || null;
   }
   img(printOrNo) {
     const p = typeof printOrNo === "string" ? this.basePrint(printOrNo) : printOrNo;
+    if (p && p.img && p.img.startsWith("proxy:")) return (this.proxyImages || {})[p.no] || "";
     return p && p.img ? (p.img.startsWith("http") ? p.img : this.site + p.img) : "";
   }
   detailUrl(no) {
+    if ((this.get(no) || {}).proxy) return "";
     const p = this.basePrint(no);
     return p && p.id ? `${this.site}/cardlist/?id=${p.id}` : `${this.site}/cardlist/`;
   }
@@ -136,7 +164,7 @@ export function cardImgHTML(db, no, opts = {}) {
   const name = c ? c.name : no;
   const alt = esc(name);
   const fallback = c ? fallbackHTML(c) : esc(no);
-  return `<div class="cimg ${opts.cls || ""}" data-no="${esc(no)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${alt}" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<div class="fb">${fallback}</div></div>`;
+  return `<div class="cimg ${opts.cls || ""}" data-no="${esc(no)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${alt}" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<div class="fb">${fallback}</div>${c && c.proxy ? `<span class="pxb">PROXY</span>` : ""}</div>`;
 }
 
 function fallbackHTML(c) {
@@ -168,7 +196,7 @@ export function cardDetailHTML(db, no) {
   }
   if (c.extra) h += `<div class="blk"><b>${esc(t("extra"))}</b><p>${nl(c.extra)}</p></div>`;
   if (c.text) h += `<div class="blk"><p>${nl(c.text)}</p></div>`;
-  h += `<p><a href="${esc(db.detailUrl(no))}" target="_blank" rel="noopener noreferrer">${esc(t("officialDetail"))}</a></p></div></div>`;
+  h += c.proxy ? `<p class="small muted">PROXY｜${esc(t("proxyNote"))}</p></div></div>` : `<p><a href="${esc(db.detailUrl(no))}" target="_blank" rel="noopener noreferrer">${esc(t("officialDetail"))}</a></p></div></div>`;
   return h;
 }
 

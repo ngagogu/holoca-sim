@@ -1,6 +1,7 @@
 // デッキ構築
 import { t } from "./i18n.js";
 import { esc, cardImgHTML, colorDots, typeLabel, BLOOMS, COLORS, RESTRICTED } from "./data.js";
+import { proxyOn, setProxyOn, openProxyManager } from "./proxy.js";
 
 export function emptyDeck() { return { name: "", oshi: null, main: {}, cheer: {} }; }
 export function count(obj) { return Object.values(obj || {}).reduce((s, n) => s + n, 0); }
@@ -34,6 +35,10 @@ export function validateDeck(db, d) {
     else if (n > 4 && !c.any) msg.push(t("v_four", c.name));
   }
   if (nm && !Object.keys(d.main).some(no => { const c = db.get(no); return c && c.type === "holomem" && c.bloom === "Debut"; })) msg.push(t("v_debut"));
+  const unknown = [d.oshi, ...Object.keys(d.main), ...Object.keys(d.cheer)].filter(no => no && !db.get(no));
+  if (unknown.length) msg.push(t("v_unknown", unknown.join(", ")));
+  const px = [d.oshi, ...Object.keys(d.main), ...Object.keys(d.cheer)].filter(no => no && (db.get(no) || {}).proxy);
+  if (px.length) msg.push(t("v_proxy", px.length));
   return msg;
 }
 export function isLegal(db, d) { return validateDeck(db, d).length === 0; }
@@ -265,6 +270,7 @@ export class DeckView {
           <select id="dcolor">${opt("", t("allColors"), this.f.color)}${COLORS.map(c => opt(c, t(c), this.f.color)).join("")}${opt("colorless", t("colorless"), this.f.color)}</select>
           <select id="dbloom">${opt("", t("allBloom"), this.f.bloom)}${BLOOMS.map(b => opt(b, b, this.f.bloom)).join("")}</select>
           <select id="dset">${opt("", t("allSets"), this.f.set)}${prods.map(p => opt(p.code, `${p.code}｜${p.name}`, this.f.set)).join("")}</select>
+          <span class="pxctl"><label class="chk"><input id="dpx" type="checkbox"${proxyOn() ? " checked" : ""}>${esc(t("proxyShort"))}</label><button id="dpxm" class="small">${esc(t("proxyManage"))}</button></span>
           <label class="chk" id="docwrap"><input id="doc" type="checkbox"${this.f.oshiColor ? " checked" : ""}>${esc(t("oshiColorOnly"))}</label>
         </div>
         <p class="muted small" id="dhint"></p>
@@ -283,6 +289,8 @@ export class DeckView {
     for (const [id, k] of [["dtype", "type"], ["dcolor", "color"], ["dbloom", "bloom"], ["dset", "set"]]) on(id, "change", e => { this.f[k] = e.target.value; this.limit = PAGE; this.renderGrid(); });
     on("dmore", "click", () => { this.limit += PAGE; this.renderGrid(); });
     on("dfile", "change", e => this.readFile(e.target));
+    on("dpx", "change", async e => { setProxyOn(e.target.checked); const sk = await this.app.refreshProxies(); if (sk.length) this.app.toast(t("proxySkipped", sk.join(", ")), 6000); });
+    on("dpxm", "click", () => openProxyManager(this.app, () => this.app.refreshProxies()));
     on("msum", "click", () => this.togglePane(true));
     const grid = this.el.querySelector("#dgrid");
     grid.addEventListener("click", e => {
