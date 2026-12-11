@@ -6,6 +6,7 @@ import { PackView } from "./pack.js";
 import { ProbView } from "./prob.js";
 import { BoardView } from "./board.js";
 import { applyProxies } from "./proxy.js";
+import { openBugReport } from "./bugreport.js";
 
 const $ = id => document.getElementById(id);
 
@@ -59,6 +60,8 @@ function applyTexts() {
   $("edition").options[0].textContent = t("edJa");
   $("edition").options[1].textContent = t("edEn");
   $("langBtn").textContent = t("uiLang");
+  $("bugLink").textContent = "🐞 " + t("br_title");
+  $("bugBtn").title = t("br_title");
   $("modalClose").textContent = t("close");
   $("foot").textContent = t("unofficial");
   document.title = t("appTitle");
@@ -94,6 +97,8 @@ function init() {
   };
   document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => App.goto(b.dataset.tab)));
   $("edition").addEventListener("change", e => loadEdition(e.target.value));
+  $("bugBtn").addEventListener("click", () => openBugReport(App));
+  $("bugLink").addEventListener("click", e => { e.preventDefault(); openBugReport(App); });
   $("langBtn").addEventListener("click", () => {
     setLang(lang() === "ja" ? "en" : "ja");
     applyTexts();

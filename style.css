@@ -464,3 +464,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 @media (max-height: 540px) and (orientation: landscape) {
   .hand .hc { --card-w: min(12vh, 52px); }
 }
+
+/* バグ報告 */
+label.blk-l { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 13px; }
+label.blk-l textarea { width: 100%; }
+.brpre { white-space: pre-wrap; word-break: break-all; font-size: 11px; max-height: 30vh; overflow: auto; background: rgba(127,127,127,.1); padding: 6px; border-radius: 6px; }
+#bugLink { color: var(--muted); }
