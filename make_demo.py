@@ -7,12 +7,12 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "scripts"))
+sys.path.insert(0, str(HERE))
 import fetch_cards as fc  # noqa: E402
 
 out = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/site")
 for ed in ("ja", "en"):
-    items = fc.parse_search_page((HERE / "fixtures" / f"{ed}_sample.html").read_text(encoding="utf-8"), fc.SITES[ed])
+    items = fc.parse_search_page((HERE / f"{ed}_sample.html").read_text(encoding="utf-8"), fc.SITES[ed])
     cards, prints = {}, []
     for c, p in items:
         c.pop("products", None)

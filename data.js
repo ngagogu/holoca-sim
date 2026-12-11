@@ -124,7 +124,7 @@ export async function loadDB(edition) {
 let rates = null;
 export async function loadRates() {
   if (rates) return rates;
-  try { rates = await (await fetch("data/pack_rates.json", { cache: "no-cache" })).json(); }
+  try { rates = await (await fetch("pack_rates.json", { cache: "no-cache" })).json(); }
   catch { rates = { default: { packSize: 8, packsPerBox: 12, slots: [], hits: {} }, sets: {} }; }
   return rates;
 }

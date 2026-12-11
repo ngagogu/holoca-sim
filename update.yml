@@ -35,10 +35,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: 読み取りの試験
-        run: python -m unittest discover -s tests
+        run: python -m unittest test_parser
       - name: 公式カードリストから取得（push のときは取得せず、保存済みのデータで公開）
         if: github.event_name != 'push' || hashFiles('data/ja/cards.json') == ''
-        run: python scripts/fetch_cards.py ${{ inputs.full && '--all' || '' }}
+        run: python fetch_cards.py ${{ inputs.full && '--all' || '' }}
       - name: 取得したデータをリポジトリに保存（次回は差分だけ取得）
         run: |
           git config user.name "github-actions[bot]"
@@ -56,8 +56,8 @@ jobs:
       - name: 公開するファイルをまとめる
         run: |
           mkdir -p _site/data
-          cp -r index.html css js _site/
-          cp data/pack_rates.json _site/data/
+          cp index.html style.css pack_rates.json _site/
+          for f in *.js; do cp "$f" _site/; done
           for ed in ja en; do
             if [ -f data/$ed/cards.json ]; then mkdir -p _site/data/$ed && cp data/$ed/cards.json _site/data/$ed/; fi
           done

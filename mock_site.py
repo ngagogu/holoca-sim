@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8901
 ED = sys.argv[2] if len(sys.argv) > 2 else "ja"
-FIX = (HERE / "fixtures" / f"{ED}_sample.html").read_text(encoding="utf-8")
+FIX = (HERE / f"{ED}_sample.html").read_text(encoding="utf-8")
 ITEMS = ["<li class=\"ex-item\">" + x for x in FIX.split("<li class=\"ex-item\">")[1:]]
 
 TOP = """<ul>

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """ホロカ シミュレーター用：公式カードリストから全カードの詳細データを取得して JSON にする
 
-  python scripts/fetch_cards.py              # 新しい弾と発売120日以内の弾だけ取り直す（他は保存済みを使う）
-  python scripts/fetch_cards.py --all        # 全部の弾を取り直す
-  python scripts/fetch_cards.py --edition ja # 日本語版だけ
+  python fetch_cards.py              # 新しい弾と発売120日以内の弾だけ取り直す（他は保存済みを使う）
+  python fetch_cards.py --all        # 全部の弾を取り直す
+  python fetch_cards.py --edition ja # 日本語版だけ
 
 出力（リポジトリ直下からの相対）
   data/<版>/cards.json   … アプリが読むファイル（カード・版（イラスト違い）・収録弾）
@@ -33,7 +33,7 @@ UA = "Mozilla/5.0 (compatible; holoca-sim/1.0; personal use)"
 DATA_VERSION = 1
 WAIT_SEC = 0.6          # 1リクエストごとの待ち時間
 MAX_PAGES = 80          # 1弾あたりのページ数の上限（1ページ15枚）
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 CODE_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 
 

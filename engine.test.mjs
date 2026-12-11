@@ -1,10 +1,10 @@
-// node --test tests/  （エンジンのルール処理の試験）
+// node --test engine.test.mjs  （エンジンのルール処理の試験）
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game } from "../js/engine.js";
-import { runCpu } from "../js/ai.js";
-import { simulateProb } from "../js/probcore.js";
-import { openPack, buildPools } from "../js/packcore.js";
+import { Game } from "./engine.js";
+import { runCpu } from "./ai.js";
+import { simulateProb } from "./probcore.js";
+import { openPack, buildPools } from "./packcore.js";
 
 const CARDS = [
   { no: "T-001", name: "そら", type: "oshi", color: ["white"], life: 5, skills: [{ kind: "oshi", name: "S1", cost: 1, limit: "turn", text: "" }, { kind: "sp", name: "SP", cost: 2, limit: "game", text: "" }] },

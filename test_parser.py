@@ -1,18 +1,18 @@
 """公式カードリスト（view=text）の読み取りを、実際の HTML の抜粋で確かめる
 
-  python -m unittest discover -s tests
+  python -m unittest test_parser
 """
 import sys
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "scripts"))
+sys.path.insert(0, str(HERE))
 import fetch_cards as fc  # noqa: E402
 
 
 def load(name, base):
-    items = fc.parse_search_page((HERE / "fixtures" / name).read_text(encoding="utf-8"), base)
+    items = fc.parse_search_page((HERE / name).read_text(encoding="utf-8"), base)
     return {c["no"] + "/" + p["rare"]: (c, p) for c, p in items}
 
 

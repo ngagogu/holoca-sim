@@ -24,32 +24,34 @@ GitHub Pages で公開します。カード検索ツール [holoca-hr](https://g
 
 ## はじめて公開する手順
 
-1. GitHub で新しいリポジトリを作る（例：`holoca-sim`。Public）
-2. この ZIP の中身をすべてアップロードしてコミット（`.github` フォルダも含める。ブラウザでは「Add file → Upload files」にフォルダごとドラッグ）
-3. リポジトリの **Settings → Pages → Build and deployment → Source** を **GitHub Actions** にする
-4. **Settings → Actions → General → Workflow permissions** を **Read and write permissions** にする
-5. **Actions → 「カードデータを更新して公開」→ Run workflow**（「全部の弾を取り直す」にチェック）
-   - 初回は両方の版の全弾を取得するので 10〜20 分ほどかかります
-6. 終わると `https://<アカウント名>.github.io/<リポジトリ名>/` で開けます
+ファイルはすべてリポジトリのトップに置きます（フォルダ分け不要）。例外は自動更新の設定ファイル1つだけです。
+
+1. GitHub で新しいリポジトリを作る（Public）
+2. 「Add file → Upload files」で、`update.yml` 以外のファイルをすべてアップロードしてコミット
+3. 「Add file → Create new file」で、ファイル名に `.github/workflows/update.yml` と入力し、`update.yml` の中身を貼り付けてコミット
+4. **Settings → Actions → General → Workflow permissions** を **Read and write permissions** にして Save
+5. **Settings → Pages → Source** を **GitHub Actions** にする
+6. **Actions → 「カードデータを更新して公開」→ Run workflow**（「全部の弾を取り直す」にチェック）。初回は10〜20分
+7. `https://<アカウント名>.github.io/<リポジトリ名>/` で開く
 
 以降は毎週月曜 3:37（日本時間）に新しい弾と発売120日以内の弾を取り直して公開し直します。
 
 ## 調整できるところ
 
-- **封入率**：`data/pack_rates.json`（公式非公表のため推定値。`sets` で弾ごとに上書き）。画面からも変更できます（ブラウザに保存）
-- **制限カード**：`js/data.js` の `RESTRICTED`（2026-06-19 施行分を登録済み。改定時に更新）
+- **封入率**：`pack_rates.json`（公式非公表のため推定値。`sets` で弾ごとに上書き）。画面からも変更できます（ブラウザに保存）
+- **制限カード**：`data.js` の `RESTRICTED`（2026-06-19 施行分を登録済み。改定時に更新）
 - URL のパラメータ：`?lang=en`（画面を英語に）、`?ed=en`（英語版カード）、`?tab=battle` など
 
 ## 開発・試験
 
 ```
-python -m unittest discover -s tests        # 公式HTMLの読み取り試験
-node --test tests/engine.test.mjs           # ルール処理・CPU・確率・開封の試験
-python scripts/fetch_cards.py --only hSD01  # 一部の弾だけ取得
+python -m unittest test_parser              # 公式HTMLの読み取り試験
+node --test engine.test.mjs                 # ルール処理・CPU・確率・開封の試験
+python fetch_cards.py --only hSD01          # 一部の弾だけ取得
 python -m http.server                       # ローカルで表示（data/ に cards.json が必要）
 ```
 
-`tests/make_demo.py` は試験用の架空データを作ります（画面の確認用）。
+`make_demo.py` は試験用の架空データを作ります（画面の確認用）。
 
 ## 注意
 
