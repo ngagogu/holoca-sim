@@ -4,6 +4,7 @@ import { esc, cardImgHTML, colorDots, COLOR_HEX } from "./data.js";
 import { savedDecks, count, validateDeck } from "./deck.js";
 import { Game } from "./engine.js";
 import { runCpu } from "./ai.js";
+import { compile, runSteps, precheck, splitArts } from "./effects.js";
 
 const LOG = {
   ja: {
@@ -43,8 +44,10 @@ const ZN = {
 export class BoardView {
   constructor(el, app, mode) {
     this.el = el; this.app = app; this.mode = mode;
-    this.g = null; this.cfg = { d0: "current", d1: "current", cpu: true, first: "random", strict: mode === "battle", hide: true, undo: true };
+    this.g = null; this.cfg = { d0: "current", d1: "current", cpu: true, first: "random", strict: mode === "battle", hide: true, undo: true, fx: true };
     try { const u = localStorage.getItem("hs.undo." + mode); if (u !== null) this.cfg.undo = u === "1"; } catch {}
+    try { const u = localStorage.getItem("hs.fx"); if (u !== null) this.cfg.fx = u === "1"; } catch {}
+    this.fx = null; this.fxManual = null;
     this.sel = new Set(); this.setupCenter = null; this.pick = null; this.ask = null; this.cpuTimer = null; this.detailNo = null;
     document.addEventListener("keydown", e => {
       if (this.el.hidden || !this.g) return;
@@ -56,7 +59,7 @@ export class BoardView {
       }
       if (e.key !== "Escape") return;
       if (this.menuOpen) { this.closeMenu(); return; }
-      if (this.pick || this.ask) { this.pick = null; this.ask = null; this.render(); }
+      if (this.pick || this.ask) { const p = this.pick; this.pick = null; this.ask = null; if (p && p.onCancel) p.onCancel(); this.render(); }
     });
   }
   onDB() { this.g = null; this.render(); }
@@ -93,8 +96,9 @@ export class BoardView {
       <div class="row wrap"><label>${esc(t("firstPlayer"))} <select id="sfirst">${[["random", t("random")], ["0", t("player1")], ["1", t("player2")]].map(([v, l]) => `<option value="${v}"${c.first === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label class="chk"><input id="shide" type="checkbox"${c.hide ? " checked" : ""}>${esc(t("hideHand"))}</label></div>` : ""}
       <div class="row wrap"><label class="chk"><input id="sstrict" type="checkbox"${c.strict ? " checked" : ""}>${esc(t("strict"))}</label>
-        <label class="chk"><input id="sundo" type="checkbox"${c.undo ? " checked" : ""}>${esc(t("undoUse"))}</label></div>
-      <p class="muted small">${esc(t("effectNote"))}</p>
+        <label class="chk"><input id="sundo" type="checkbox"${c.undo ? " checked" : ""}>${esc(t("undoUse"))}</label>
+        <label class="chk"><input id="sfx" type="checkbox"${c.fx ? " checked" : ""}>${esc(t("fxAuto"))}</label></div>
+      <p class="muted small">${esc(t(c.fx && this.app.edition === "ja" ? "fxNote" : "effectNote"))}</p>
       <button id="sstart">${esc(t("start"))}</button></div>`;
     const q = s => this.el.querySelector(s);
     q("#s0").addEventListener("change", e => { c.d0 = e.target.value; this.renderSetup(); });
@@ -106,6 +110,7 @@ export class BoardView {
     }
     q("#sstrict").addEventListener("change", e => { c.strict = e.target.checked; });
     q("#sundo").addEventListener("change", e => this.setUndo(e.target.checked));
+    q("#sfx").addEventListener("change", e => { c.fx = e.target.checked; try { localStorage.setItem("hs.fx", c.fx ? "1" : "0"); } catch {} this.renderSetup(); });
     q("#sstart").addEventListener("click", () => this.start());
   }
   start() {
@@ -180,46 +185,40 @@ export class BoardView {
     this.scheduleCpu();
   }
 
-  fmtLog(e) { const f = (LOG[lang()] || LOG.ja)[e.k]; return f ? f(e.a) : e.k + " " + e.a.join(" "); }
+  fmtLog(e) { const f = (LOG[lang()] || LOG.ja)[e.k]; const s = f ? f(e.a) : e.k + " " + e.a.join(" "); return e.fx ? s.replace("［手動］", "［効果］").replace("[manual]", "[effect]") : s; }
 
   sideHTML(pi, isTop) {
-    const g = this.g, p = g.P(pi), hide = this.hidden(pi);
+    // 公式プレイマットの配置。相手側は180°回転した並び（CSS の .mat.opp）
+    const g = this.g, p = g.P(pi), hide = this.hidden(pi), db = this.app.db;
     const oshi = g.def(p.oshi);
-    const zone = (z, label, n, extra = "") => `<div class="zone" data-kind="zone" data-zone="${z}" data-p="${pi}"><div class="zl">${esc(label)}</div><div class="zn">${n}</div>${extra}</div>`;
-    const skills = (oshi && oshi.skills || []).map(sk => {
-      if (sk.kind === "stage") return `<button class="small sk stage" data-kind="oshiSkill" data-p="${pi}" data-sk="stage" title="${esc(sk.text)}">◆ ${esc(sk.name)}</button>`;
-      const used = sk.kind === "sp" ? p.spUsed : p.oshiTurn === g.s.turn;
-      return `<button class="small sk${used ? " used" : ""}" data-kind="oshiSkill" data-p="${pi}" data-sk="${esc(sk.kind)}" title="${esc(sk.text)}">${esc(sk.kind === "sp" ? "SP" : "★")} ${esc(sk.name)} [${esc(sk.cost)}]</button>`;
+    const zone = (z, label, n, extra = "") => `<div class="zone z-${z}" data-kind="zone" data-zone="${z}" data-p="${pi}"><span class="zl">${esc(label)}</span><b class="zn">${n}</b>${extra}</div>`;
+    const chips = (oshi && oshi.skills || []).map(sk => {
+      const used = sk.kind === "sp" ? p.spUsed : sk.kind === "oshi" ? p.oshiTurn === g.s.turn : false;
+      return `<span class="skc k-${esc(sk.kind)}${used ? " used" : ""}" title="${esc(sk.name)}">${sk.kind === "sp" ? "SP" : sk.kind === "stage" ? "◆" : "★"}</span>`;
     }).join("");
-    const lastCheer = (g.s.pending[0] && (g.s.pending[0].kind === "cheer" || g.s.pending[0].kind === "lifeCheer") && g.s.pending[0].p === pi) ? g.s.pending[0].card : null;
-    const stage = `
-      <div class="stage">
-        <div class="frontrow">
-          <div class="slot lbl-c"><span class="slbl">${esc(t("center"))}</span>${p.center ? this.hHTML(p.center) : ""}</div>
-          <div class="slot lbl-k"><span class="slbl">${esc(t("collab"))}</span>${p.collab ? this.hHTML(p.collab) : ""}</div>
-        </div>
-        <div class="backrow"><span class="slbl">${esc(t("back"))}</span>${p.back.map(h => this.hHTML(h)).join("")}</div>
-      </div>`;
-    const left = `<div class="lcol">
-        <div class="oshi" data-kind="oshi" data-p="${pi}">${oshi ? cardImgHTML(this.app.db, oshi.no) : ""}</div>
-        <div class="skills">${skills}</div>
-        ${zone("life", t("lifeZone"), p.life.length)}
-        ${zone("holopower", t("holopower"), p.holopower.length)}
-      </div>`;
-    const right = `<div class="rcol">
-        ${zone("deck", t("deckZone"), p.deck.length)}
-        ${zone("cheerDeck", t("cheerZone"), p.cheerDeck.length, lastCheer ? `<div class="newcheer">${cardImgHTML(this.app.db, g.s.cards[lastCheer].no)}</div>` : "")}
-        ${zone("archive", t("archive"), p.archive.length)}
-      </div>`;
-    const hand = `<div class="hand ${hide ? "hidden-hand" : ""}"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(id => hide
-      ? `<div class="cback"></div>`
-      : `<div class="hc${this.sel.has(id) ? " sel" : ""}${this.setupCenter === id ? " selc" : ""}${this.pick && this.pick.cands.has("c:" + id) ? " cand" : ""}" data-kind="hand" data-id="${id}" data-p="${pi}">${cardImgHTML(this.app.db, g.s.cards[id].no)}</div>`).join("")}</div>`;
+    const pd = g.s.pending[0];
+    const lastCheer = pd && (pd.kind === "cheer" || pd.kind === "lifeCheer") && pd.p === pi ? pd.card : null;
+    const cell = (cls, label, inner) => `<div class="cell ${cls}">${label ? `<span class="slbl">${esc(label)}</span>` : ""}${inner}</div>`;
+    const right = isTop
+      ? zone("deck", t("z_deck"), p.deck.length) + zone("holopower", t("z_holo"), p.holopower.length)
+      : zone("holopower", t("z_holo"), p.holopower.length) + zone("deck", t("z_deck"), p.deck.length);
+    const mat = `<div class="mat ${isTop ? "opp" : "me"}">
+      ${cell("c-life", "", zone("life", t("z_life"), p.life.length))}
+      ${cell("c-cheer", "", zone("cheerDeck", t("z_cheer"), p.cheerDeck.length, lastCheer ? `<div class="newcheer">${cardImgHTML(db, g.s.cards[lastCheer].no)}</div>` : ""))}
+      ${cell("c-collab", t("collab"), p.collab ? this.hHTML(p.collab) : "")}
+      ${cell("c-center", t("center"), p.center ? this.hHTML(p.center) : "")}
+      ${cell("c-oshi", t("oshiSlot"), `<div class="oshi" data-kind="oshi" data-p="${pi}">${oshi ? cardImgHTML(db, oshi.no) : ""}<div class="skchips">${chips}</div></div>`)}
+      ${cell("c-rtop", "", right)}
+      ${cell("c-back", t("back") + (p.back.length ? ` ${p.back.length}/5` : ""), `<div class="backrow">${p.back.map(h => this.hHTML(h)).join("")}</div>`)}
+      ${cell("c-arch", "", zone("archive", t("z_arch"), p.archive.length))}
+    </div>`;
+    const hand = hide
+      ? `<div class="hand hidden-hand"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(() => `<div class="cback"></div>`).join("")}</div>`
+      : `<div class="hand"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(id => `<div class="hc${this.sel.has(id) ? " sel" : ""}${this.setupCenter === id ? " selc" : ""}${this.pick && this.pick.cands.has("c:" + id) ? " cand" : ""}" data-kind="hand" data-id="${id}" data-p="${pi}">${cardImgHTML(db, g.s.cards[id].no)}</div>`).join("")}</div>`;
     const active = g.s.active === pi && !g.s.solo ? " active-side" : "";
     return `<div class="pside ${isTop ? "top" : "bottom"}${active}" data-p="${pi}">
       <div class="pname">${esc(p.name)}${g.s.winner === pi ? " 🏆" : ""}</div>
-      ${isTop ? hand : ""}
-      <div class="field">${left}${stage}${right}</div>
-      ${isTop ? "" : hand}
+      ${isTop ? hand + mat : mat + hand}
     </div>`;
   }
 
@@ -265,7 +264,9 @@ export class BoardView {
     const g = this.g, s = g.s;
     if (s.step === "over") return `<b class="win">${esc(t("wins", g.P(s.winner).name))}</b>`;
     if (this.ask) return `${esc(this.ask.label)} <input id="askv" class="num" type="text" value="${esc(this.ask.def ?? "")}"> <button id="askok">${esc(t("ok"))}</button> <button id="askno" class="small">${esc(t("cancel"))}</button>`;
-    if (this.pick) return `${esc(this.pick.label)} <button id="pkno" class="small">${esc(t("cancel"))}</button>`;
+    if (this.fxManual) return `<span class="fxb">📝 <b>${esc(this.fx ? this.fx.label : "")}</b>｜${esc(t("fxManual"))}<br><span class="fxt">${esc(this.fxManual.text)}</span></span> <button id="fxdone">${esc(t("fxDone"))}</button>`;
+    if (this.pick) return `${this.fx ? `<b>${esc(this.fx.label)}</b>｜` : ""}${esc(this.pick.label)} <button id="pkno" class="small">${esc(this.pick.onCancel ? t("fxSkip") : t("cancel"))}</button>`;
+    if (this.fx) return `⚙ <b>${esc(this.fx.label)}</b> ${esc(t("fxRunning"))}`;
     const pd = s.pending[0];
     if (!pd) return this.cpu !== null && s.active === this.cpu ? esc(t("cpuThinking")) : "";
     if (this.cpu !== null && pd.p === this.cpu) return esc(t("cpuThinking"));
@@ -289,7 +290,8 @@ export class BoardView {
       q("#askno").addEventListener("click", () => { this.ask = null; this.render(); });
       q("#askv").focus(); q("#askv").select();
     }
-    if (q("#pkno")) q("#pkno").addEventListener("click", () => { this.pick = null; this.render(); });
+    if (q("#pkno")) q("#pkno").addEventListener("click", () => { const p = this.pick; this.pick = null; if (p && p.onCancel) p.onCancel(); this.render(); });
+    if (q("#fxdone")) q("#fxdone").addEventListener("click", () => { const m = this.fxManual; this.fxManual = null; this.render(); if (m) m.done(); });
     if (q("#mY")) q("#mY").addEventListener("click", () => this.act(g.resolve({ mull: true })));
     if (q("#mN")) q("#mN").addEventListener("click", () => this.act(g.resolve({ mull: false })));
     if (q("#mrOk")) q("#mrOk").addEventListener("click", () => { const ids = [...this.sel]; this.sel.clear(); this.act(g.resolve({ ids })); });
@@ -305,7 +307,7 @@ export class BoardView {
       this.el.querySelectorAll(".hm").forEach(el => { if (cands.includes(el.dataset.hid)) el.classList.add("cand"); });
     }
   }
-  clearModes() { this.pick = null; this.ask = null; this.sel.clear(); this.setupCenter = null; this.closeMenu(); }
+  clearModes() { const p = this.pick; this.pick = null; if (p && p.onCancel) p.onCancel(); if (this.fxManual) { const m = this.fxManual; this.fxManual = null; m.done(); } this.ask = null; this.sel.clear(); this.setupCenter = null; this.closeMenu(); }
 
   act(r, after) {
     if (r && r.ok === false) this.app.toast("✕ " + t(r.err));
@@ -350,11 +352,12 @@ export class BoardView {
       if (["cheer", "lifeCheer", "center"].includes(pd.kind) && kind === "h") return this.act(g.resolve({ hid: el.dataset.hid }));
       if (pd.kind !== "mulligan") { const c = e.target.closest("[data-no]"); if (c) this.showDetail(c.dataset.no); return; }
     }
-    // 行動メニュー
+    // 行動メニュー（効果の処理中は、手動の処理だけできる）
+    if (this.fx && !this.fxManual) return;
     if (kind === "hand") return this.menu(e, this.handActions(el.dataset.id));
     if (kind === "h") return this.menu(e, this.hActions(el.dataset.hid));
     if (kind === "zone") return this.menu(e, this.zoneActions(+el.dataset.p, el.dataset.zone));
-    if (kind === "oshi") { const p = g.P(+el.dataset.p); return this.showDetail(g.s.cards[p.oshi].no); }
+    if (kind === "oshi") return this.menu(e, this.oshiActions(+el.dataset.p));
     if (kind === "oshiSkill") return this.useOshi(+el.dataset.p, el.dataset.sk);
   }
 
@@ -368,14 +371,14 @@ export class BoardView {
       add(t("a_playBack"), () => this.act(g.playBack(id)), g.canPlayBack(id));
       if (d.bloom !== "Debut" && d.bloom !== "Spot" || !g.s.strict) {
         const tg = g.s.strict ? g.bloomTargets(id) : g.allH(pi).map(h => h.hid);
-        add(t("a_bloom"), () => this.pickTarget(t("chooseTarget"), tg.map(x => "h:" + x), hid => this.act(g.bloom(id, hid), r => r.effects && r.effects.forEach(k => this.effectToast(t("kw_bloom") + "「" + k.name + "」", k.text)))), tg.length ? { ok: true } : { ok: false, err: "e_bloom" });
+        add(t("a_bloom"), () => this.pickTarget(t("chooseTarget"), tg.map(x => "h:" + x), hid => this.act(g.bloom(id, hid), r => this.runKeywords(r.effects, "kw_bloom", pi, hid))), tg.length ? { ok: true } : { ok: false, err: "e_bloom" });
       }
     }
     if (d.type === "support") {
       if (g.supportNeedsTarget(id)) {
         const tg = g.allH(pi).filter(h => g.canSupport(id, h.hid).ok).map(h => h.hid);
         add(t("a_attach"), () => this.pickTarget(t("chooseTarget"), tg.map(x => "h:" + x), hid => this.act(g.useSupport(id, hid), () => this.effectToast(d.name, d.text))), tg.length ? { ok: true } : g.canSupport(id, (g.allH(pi)[0] || {}).hid));
-      } else add(t("a_support"), () => this.act(g.useSupport(id), () => this.effectToast(d.name, d.text)), g.canSupport(id));
+      } else add(t("a_support"), () => this.useEvent(id), g.canSupport(id));
     }
     if (d.type === "cheer") add(t("a_attach") + `（${t("manual")}）`, () => this.pickTarget(t("chooseTarget"), g.allH(pi).map(h => "h:" + h.hid), hid => this.act(g.mMove(id, { hid, as: "cheer" }))));
     A.push({ sep: true });
@@ -390,13 +393,25 @@ export class BoardView {
     return A;
   }
 
+  oshiActions(pi) {
+    const g = this.g, p = g.P(pi), d = g.def(p.oshi);
+    const A = [];
+    for (const sk of d.skills || []) {
+      if (sk.kind === "stage") { A.push({ label: `◆ ${sk.name}（${t("stageSkill")}）`, fn: () => this.useOshi(pi, "stage") }); continue; }
+      const chk = this.mine(pi) ? g.canOshi(pi, sk.kind) : { ok: false, err: "e_phase" };
+      A.push({ label: `${sk.kind === "sp" ? "SP" : "★"} ${sk.name}［${t("holopower")} -${sk.cost}］`, fn: () => this.useOshi(pi, sk.kind), err: chk.ok ? null : t(chk.err) });
+    }
+    A.push({ sep: true }, { label: "ⓘ " + d.name, fn: () => this.showDetail(d.no) });
+    return A;
+  }
+
   hActions(hid) {
     const g = this.g, f = g.findH(hid), d = g.top(f.h), pi = f.pi;
     const A = [];
     const add = (label, fn, chk) => A.push({ label, fn, err: chk && !chk.ok ? t(chk.err) : null });
     const opp = g.opp(pi);
     if (this.mine(pi)) {
-      add(t("a_collab"), () => this.act(g.collab(hid), r => r.effects && r.effects.forEach(k => this.effectToast(t("kw_collab") + "「" + k.name + "」", k.text))), g.canCollab(hid));
+      add(t("a_collab"), () => this.act(g.collab(hid), r => this.runKeywords(r.effects, "kw_collab", pi, hid)), g.canCollab(hid));
       if (f.pos === "back") add(t("a_baton"), () => this.baton(hid), g.canBaton(hid));
       (d.arts || []).forEach((a, i) => {
         const chk = g.canArts(hid, i);
@@ -445,6 +460,123 @@ export class BoardView {
     return A;
   }
 
+  // ------------------------------------------------------------ テキストの自動処理
+  fxOn() { return this.cfg.fx && this.app.edition === "ja"; }
+  /** カードのテキストを自動で処理する。読めない文は「手動で処理」として表示する */
+  async runEffect(label, text, ctx, steps) {
+    const g = this.g;
+    if (!text && !steps) return ctx;
+    const prog = steps ? { steps, auto: 1 } : compile(text);
+    if (!this.fxOn() || !prog.auto || this.fx) { this.effectToast(label, text); return ctx; }
+    const cpu = this.cpuPoint(ctx.pi);
+    this.fx = { label, cpu }; g._quiet = true;
+    this.closeMenu(); this.render();
+    try { ctx = await runSteps(g, prog.steps, ctx, cpu ? this.autoUI() : this.fxUI()); }
+    catch (e) { console.error(e); this.app.toast("✕ " + e.message); }
+    finally { g._quiet = false; this.fx = null; this.fxManual = null; this.pick = null; }
+    this.render();
+    return ctx;
+  }
+  async runKeywords(effects, kw, pi, hid) {
+    for (const k of effects || []) await this.runEffect(t(kw) + "「" + k.name + "」", k.text, { pi, hid });
+  }
+  async precheckText(text, ctx) {
+    if (!this.fxOn() || !text) return true;
+    const pc = await precheck(this.g, compile(text).steps, ctx, this.fxUI());
+    if (!pc.ok) this.app.toast("✕ " + t("fxCant") + "\n" + pc.text, 4000);
+    return pc.ok;
+  }
+  async useEvent(id) {
+    const g = this.g, d = g.def(id), pi = g.s.cards[id].owner;
+    if (!(await this.precheckText(d.text, { pi }))) return;
+    this.act(g.useSupport(id), () => this.runEffect(d.name, d.text, { pi, prechecked: true }));
+  }
+  async artsFx(hid, i, tgt) {
+    const g = this.g, f = g.findH(hid), a = g.top(f.h).arts[i];
+    const chk = g.canArts(hid, i, tgt); if (!chk.ok) return this.act(chk);
+    if (!this.fxOn() || !a.text) {
+      return this.act(g.arts(hid, i, tgt, 0), r => { this.artsToast(a, r); if (a.text) this.effectToast(a.name, a.text); });
+    }
+    const { pre, post } = splitArts(compile(a.text).steps);
+    g.snapshot();                         // アーツと効果をまとめて1回で巻き戻せるように
+    const label = `${t("a_arts")}「${a.name}」`;
+    let ctx = { pi: f.pi, hid, target: tgt, artsPlus: 0 };
+    if (pre.length) ctx = await this.runEffect(label, null, ctx, pre);
+    if (g.s.step === "over" || !g.findH(hid)) return this.render();
+    if (tgt && !g.findH(tgt)) { this.app.toast(t("fxTargetGone")); return this.render(); }
+    g._quiet = true;
+    const r = g.arts(hid, i, tgt, ctx.artsPlus || 0);
+    g._quiet = false;
+    if (r.ok === false) { this.app.toast("✕ " + t(r.err)); return this.render(); }
+    this.artsToast(a, r);
+    this.render();
+    if (post.length && g.s.step !== "over") await this.runEffect(label, null, Object.assign(ctx, { down: r.down }), post);
+  }
+  artsToast(a, r) {
+    if (!r || r.ok === false || !r.dmg) return;
+    const d = r.dmg, parts = [d.base];
+    if (d.tokkou) parts.push(`${t("tokkou")}+${d.tokkou}`);
+    if (d.mod) parts.push(`${d.mod > 0 ? "+" : ""}${d.mod}`);
+    if (d.bonus) parts.push(`${t("fxText")}+${d.bonus}`);
+    this.app.toast(`${a.name}：${parts.join(" ")} = ${d.total}${r.down ? "｜" + t("fxDown") : ""}`, 3500);
+  }
+  /** 人が選ぶ画面 */
+  fxUI() {
+    const g = this.g, db = this.app.db, dlg = document.getElementById("modal");
+    const modalPromise = (html, bind, def) => new Promise(res => {
+      let done = false;
+      const finish = v => { if (done) return; done = true; dlg.removeEventListener("close", onClose); res(v); if (dlg.open) this.app.closeModal(); };
+      const onClose = () => { if (!dlg.open) finish(def()); };
+      this.app.modal(html, body => { dlg.addEventListener("close", onClose); bind(body, finish); });
+    });
+    const head = title => `<h3 class="fxh">${esc(title)}</h3>${this.fx ? `<p class="small muted">${esc(this.fx.label)}</p>` : ""}`;
+    return {
+      chooseCards: (title, ids, min, max, selectable) => {
+        if (!ids.length || max <= 0) return Promise.resolve([]);
+        const ok = new Set(selectable || ids);
+        const sel = new Set();
+        const html = `${head(title)}<div class="fxcards">${ids.map(id => `<button type="button" class="fxc${ok.has(id) ? "" : " dim"}" data-id="${id}"${ok.has(id) ? "" : " disabled"}>${cardImgHTML(db, g.s.cards[id].no)}<small>${esc(g.def(id).name)}</small></button>`).join("")}</div>
+          <div class="fxbar"><span id="fxn"></span><button type="button" id="fxok">${esc(t("ok"))}</button></div>`;
+        return modalPromise(html, (body, finish) => {
+          const upd = () => { body.querySelector("#fxn").textContent = `${sel.size} / ${max >= 99 ? t("fxAny") : max}${min ? "（" + t("fxMin", min) + "）" : ""}`; body.querySelector("#fxok").disabled = sel.size < min || sel.size > max; };
+          body.querySelectorAll(".fxc").forEach(b => b.addEventListener("click", () => {
+            const id = b.dataset.id;
+            if (sel.has(id)) sel.delete(id);
+            else { if (max === 1) { sel.clear(); body.querySelectorAll(".fxc.on").forEach(x => x.classList.remove("on")); } if (sel.size < max) sel.add(id); }
+            b.classList.toggle("on", sel.has(id)); upd();
+          }));
+          body.querySelector("#fxok").addEventListener("click", () => finish([...sel]));
+          upd();
+        }, () => [...ok].slice(0, min));
+      },
+      chooseHolos: (title, hids, n) => new Promise(res => {
+        const got = [];
+        const next = () => {
+          const left = hids.filter(h => !got.includes(h) && g.findH(h));
+          if (got.length >= n || !left.length) { this.render(); return res(got); }
+          this.pick = { label: `${title}${n > 1 ? `（${got.length + 1}/${n}）` : ""}`, cands: new Set(left.map(h => "h:" + h)), onPick: hid => { got.push(hid); next(); }, onCancel: () => res(got) };
+          this.render();
+        };
+        next();
+      }),
+      ask: (title, opts) => modalPromise(`${head(title)}<div class="fxask">${opts.map((o, i) => `<button type="button" data-i="${i}"${i ? ' class="ghost"' : ""}>${esc(o)}</button>`).join("")}</div>`,
+        (body, finish) => body.querySelectorAll(".fxask button").forEach(b => b.addEventListener("click", () => finish(opts[+b.dataset.i]))),
+        () => opts[opts.length - 1]),
+      manual: text => new Promise(res => { this.fxManual = { text, done: res }; this.render(); }),
+      toast: msg => { this.app.toast(msg); return Promise.resolve(); },
+    };
+  }
+  /** CPU が選ぶ（いちばん上の候補を選ぶ。分からない条件は満たしていない扱い） */
+  autoUI() {
+    return {
+      chooseCards: (title, ids, min, max, selectable) => { const c = selectable || ids; return Promise.resolve(c.slice(0, Math.max(min, Math.min(max, c.length)))); },
+      chooseHolos: (title, hids, n) => Promise.resolve(hids.slice(0, n)),
+      ask: (title, opts) => Promise.resolve(opts.includes("満たしていない") ? "満たしていない" : opts.includes("はい") ? "はい" : opts[0]),
+      manual: () => Promise.resolve(),
+      toast: () => Promise.resolve(),
+    };
+  }
+
   // ------------------------------------------------------------ 行動の詳細
   pickTarget(label, cands, onPick) {
     if (!cands.length) { this.app.toast("✕ " + t("e_target")); return; }
@@ -458,10 +590,7 @@ export class BoardView {
   doArts(hid, i) {
     const g = this.g, f = g.findH(hid), a = g.top(f.h).arts[i];
     const opp = g.opp(f.pi);
-    const run = tgt => {
-      const dm = g.artsDamage(hid, i, tgt, 0);
-      this.askNum(`${a.name}：${dm.base}${dm.tokkou ? "+" + dm.tokkou : ""}${dm.mod ? (dm.mod > 0 ? "+" : "") + dm.mod : ""}｜${t("p_bonus")}`, "0", v => this.act(g.arts(hid, i, tgt, v), r => { if (a.text) this.effectToast(a.name, a.text); }));
-    };
+    const run = tgt => this.artsFx(hid, i, tgt);
     if (opp === null) return run(null);
     const q = g.P(opp);
     const cands = (g.s.strict ? [q.center, q.collab] : g.allH(opp)).filter(Boolean).map(h => "h:" + h.hid);
@@ -480,7 +609,11 @@ export class BoardView {
     const g = this.g, d = g.def(g.P(pi).oshi), sk = (d.skills || []).find(s => s.kind === kind);
     if (!sk) return;
     if (kind === "stage") { this.effectToast(t("stageSkill") + "「" + sk.name + "」", sk.text); return; }
-    const go = x => this.act(g.useOshi(pi, kind, x), r => this.effectToast(sk.name, sk.text));
+    const go = async x => {
+      const ok = await this.precheckText(sk.text, { pi });
+      if (!ok) return;
+      this.act(g.useOshi(pi, kind, x), r => this.runEffect(`${kind === "sp" ? "SP" : "★"} ${sk.name}`, sk.text, { pi, x }));
+    };
     if (sk.cost === "X") this.askNum(t("p_x"), "1", go); else go();
   }
 
@@ -587,7 +720,7 @@ export class BoardView {
   whoNow() { const s = this.g.s; return s.pending[0] ? s.pending[0].p : s.active; }
   doUndo() {
     const g = this.g;
-    if (!this.cfg.undo || !g || !g.canUndo()) return;
+    if (!this.cfg.undo || !g || !g.canUndo() || this.fx) return;
     clearTimeout(this.cpuTimer);
     g.undo();
     while (g.canUndo() && (this.cpuPoint(this.whoNow()) || g.s.step === "over")) g.undo();
@@ -595,7 +728,7 @@ export class BoardView {
   }
   doRedo() {
     const g = this.g;
-    if (!this.cfg.undo || !g || !g.canRedo()) return;
+    if (!this.cfg.undo || !g || !g.canRedo() || this.fx) return;
     clearTimeout(this.cpuTimer);
     g.redo();
     while (g.canRedo() && this.cpuPoint(this.whoNow()) && g.s.step !== "over") g.redo();
@@ -625,10 +758,16 @@ export class BoardView {
     const pd = g.s.pending[0];
     const turn = pd ? pd.p === this.cpu : g.s.active === this.cpu;
     if (!turn) return;
-    this.cpuTimer = setTimeout(() => {
-      if (!this.g || this.g !== g) return;
+    if (this.fx) return;
+    this.cpuTimer = setTimeout(async () => {
+      if (!this.g || this.g !== g || this.fx) return;
       const r = runCpu(g, this.cpu);
       if (r && r.ok === false) { g.endTurn(); }
+      else if (r && r.effects && r.effects.length && this.fxOn()) {
+        const f = r.effects[0].kind === "bloom" ? "kw_bloom" : "kw_collab";
+        await this.runKeywords(r.effects, f, this.cpu, r.hid);
+        return;   // runEffect の最後の render で次の CPU 行動が予約される
+      }
       this.render();
     }, 450);
   }

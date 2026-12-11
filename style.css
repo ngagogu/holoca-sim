@@ -470,3 +470,85 @@ label.blk-l { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; fo
 label.blk-l textarea { width: 100%; }
 .brpre { white-space: pre-wrap; word-break: break-all; font-size: 11px; max-height: 30vh; overflow: auto; background: rgba(127,127,127,.1); padding: 6px; border-radius: 6px; }
 #bugLink { color: var(--muted); }
+
+/* ============================================================ 盤面：公式プレイマットの配置
+   自分 ：[ライフ][コラボ][センター][推し][ホロパワー/デッキ] ／ [エールデッキ][バック×5][アーカイブ]
+   相手 ：180°回転した並び */
+.board { container-type: inline-size; }
+.board .mat {
+  --zw: clamp(46px, 13cqw, 74px);
+  --fw: clamp(44px, min(calc((100dvh - 170px) / 5.9), calc((100cqw - 2 * var(--zw) - 40px) / 3.25)), 118px);
+  --bw: calc(var(--fw) * .6);
+  display: grid; gap: 4px;
+  grid-template-columns: var(--zw) 1fr 1fr 1fr var(--zw);
+  align-items: stretch;
+}
+.board .mat.me  { grid-template-areas: "life collab center oshi rtop" "cheer back back back arch"; }
+.board .mat.opp { grid-template-areas: "arch back back back cheer" "rtop oshi center collab life"; }
+.board .mat .c-life { grid-area: life; } .board .mat .c-cheer { grid-area: cheer; }
+.board .mat .c-collab { grid-area: collab; } .board .mat .c-center { grid-area: center; } .board .mat .c-oshi { grid-area: oshi; }
+.board .mat .c-rtop { grid-area: rtop; } .board .mat .c-back { grid-area: back; } .board .mat .c-arch { grid-area: arch; }
+.board .mat .cell { position: relative; min-width: 0; border: 1px dashed var(--line); border-radius: 8px; padding: 13px 3px 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.board .mat .cell > .slbl { position: absolute; top: 1px; left: 5px; font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+.board .mat .c-life, .board .mat .c-cheer, .board .mat .c-rtop, .board .mat .c-arch { padding: 2px; border: 0; justify-content: flex-start; }
+.board .mat.opp .c-life, .board .mat.opp .c-rtop { justify-content: flex-end; }
+.board .mat .c-collab, .board .mat .c-center, .board .mat .c-oshi { min-height: calc(var(--fw) * 1.4 + 18px); }
+.board .mat .c-center { border-color: var(--accent); border-style: solid; border-width: 1px; }
+.board .mat .c-back { min-height: calc(var(--bw) * 1.4 + 18px); }
+/* 置き場（ライフ・デッキなど） */
+.board .mat .zone { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  padding: 3px 2px; border-radius: 7px; border: 1px solid var(--line); background: repeating-linear-gradient(45deg, rgba(43,95,179,.18), rgba(43,95,179,.18) 4px, rgba(58,114,204,.10) 4px, rgba(58,114,204,.10) 8px); }
+.board .mat .zone .zl { font-size: 9px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.board .mat .zone .zn { font-size: clamp(13px, calc(var(--zw) * .3), 19px); line-height: 1.1; }
+.board .mat .z-life { background: rgba(255,90,165,.14); min-height: calc(var(--fw) * .9); }
+.board .mat .z-archive { min-height: calc(var(--bw) * 1.2); background: rgba(127,127,127,.10); }
+.board .mat .z-cheerDeck { min-height: calc(var(--bw) * 1.2); }
+.board .mat .c-rtop { gap: 4px; }
+.board .mat .c-rtop .zone { flex: 1; }
+.board .mat .newcheer { position: static; --card-w: calc(var(--zw) * .7); margin: 2px auto 0; }
+/* ホロメン・推し */
+.board .mat .hm { --hm-w: var(--fw); width: var(--hm-w); }
+.board .mat .backrow { --hm-w: var(--bw); display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; align-items: flex-start; border: 0; padding: 0; min-height: 0; overflow: visible; position: static; }
+.board .mat.opp .backrow { flex-direction: row-reverse; }
+.board .mat .backrow .hm { --hm-w: var(--bw); }
+.board .mat .hm .hpb { font-size: clamp(9px, calc(var(--hm-w) * .13), 12px); padding: 0 4px; }
+.board .mat .hm .stack, .board .mat .hm .modb { font-size: clamp(8px, calc(var(--hm-w) * .11), 11px); }
+.board .mat .hm .dot.big { width: clamp(7px, calc(var(--hm-w) * .13), 13px); height: clamp(7px, calc(var(--hm-w) * .13), 13px); }
+.board .mat .hm.rest { transform: rotate(90deg) scale(.72); }
+.board .mat .oshi { position: relative; --card-w: var(--fw); cursor: pointer; }
+.board .mat .skchips { position: absolute; left: 2px; bottom: 2px; z-index: 3; display: flex; gap: 2px; }
+.board .mat .skc { font-size: 9px; font-weight: bold; color: #fff; background: #7a3fd0; border-radius: 4px; padding: 0 4px; line-height: 15px; }
+.board .mat .skc.k-stage { background: #2f7d6d; }
+.board .mat .skc.used { background: #777; text-decoration: line-through; }
+/* 手札 */
+.board .hand { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 5px 2px; margin: 5px 0 0; border-top: 1px solid var(--line); }
+.board .pside.top .hand { margin: 0 0 5px; border-top: 0; border-bottom: 1px solid var(--line); }
+.board .hand .slbl { flex: 0 0 100%; font-size: 10px; }
+.board .hand .hc { --card-w: clamp(40px, min(calc((100dvh - 170px) / 7.2), calc((100cqw - 40px) / 7)), 84px); }
+.board .hidden-hand .slbl { flex: 0 0 auto; margin-right: 4px; }
+.board .hidden-hand .cback { width: 14px; }
+.board .pside { padding: 6px; }
+.board .pname { font-size: 12px; margin-bottom: 3px; }
+@media (max-width: 699px) {
+  .board .mat { --zw: 46px; }
+  .board .mat .cell > .slbl { font-size: 8.5px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .board .mat { --fw: clamp(40px, calc((100dvh - 60px) / 4.2), 90px); }
+}
+.board .mat .zone{padding-left:2px;padding-right:2px}
+.board .mat .zone .zl { font-size: min(9px, calc(var(--zw) / 5.9)); letter-spacing: -.05em; text-overflow: clip; }
+
+/* ---- テキストの自動処理 ---- */
+.fxh{margin:0 0 .2em;font-size:1rem}
+.fxcards{display:flex;flex-wrap:wrap;gap:6px;max-height:60vh;overflow:auto;padding:2px}
+.fxc{width:clamp(70px,22vw,104px);padding:3px;border:2px solid transparent;border-radius:8px;background:var(--panel,#0000);display:flex;flex-direction:column;gap:2px;cursor:pointer;color:inherit}
+.fxc img,.fxc .cimg{width:100%;height:auto;border-radius:5px}
+.fxc small{font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fxc.on{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b55}
+.fxc.dim{opacity:.35;cursor:default}
+.fxbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.fxask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.fxask button{min-width:4.5em}
+.fxb{display:inline-block;text-align:left}
+.fxt{display:inline-block;margin-top:2px;padding:3px 6px;border-radius:6px;background:#f59e0b22;font-size:.92em}

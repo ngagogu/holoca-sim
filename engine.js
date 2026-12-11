@@ -4,6 +4,8 @@
 // アーツ（エールの色・特攻）・ダメージ・ダウン・ライフ・勝敗。
 // カードごとの効果テキストは自動処理しない（手動操作 m* で反映する）。
 
+import { passiveBonus } from "./effects.js";
+
 const HIST_MAX = 400;   // 巻き戻せる操作の数
 
 export const POS = ["center", "collab", "back"];
@@ -66,13 +68,14 @@ export class Game {
   get me() { return this.s.active; }
   opp(i) { return this.s.solo ? null : 1 - i; }
   shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(this._rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
-  log(k, ...a) { this.s.log.push({ k, a, t: this.s.turn }); }
+  log(k, ...a) { const e = { k, a, t: this.s.turn }; if (this._quiet) e.fx = 1; this.s.log.push(e); }
   // ---- 巻き戻し：操作の直前の状態を保存しておき、元に戻す・やり直す・地点を選んで戻す
   _point() {
     const s = this.s, pd = s.pending[0];
     return { s: JSON.stringify(s), n: s.log.length, turn: s.turn, step: s.step, who: pd ? pd.p : s.active, pend: pd ? pd.kind : null };
   }
   snapshot() {
+    if (this._quiet) return;
     this._savedFuture = this.future;
     this.hist.push(this._point());
     if (this.hist.length > HIST_MAX) this.hist.shift();
@@ -125,7 +128,8 @@ export class Game {
     return null;
   }
   top(h) { return this.def(h.cards[h.cards.length - 1]); }
-  hpOf(h) { return this.top(h).hp || 0; }
+  passive(h) { return passiveBonus(h.support.map(id => this.def(id)), this.top(h)); }
+  hpOf(h) { return (this.top(h).hp || 0) + this.passive(h).hp; }
   cheerColor(id) { const d = this.def(id); return (d && d.color && d.color[0]) || "any"; }
 
   /** カードの場所を探す → {pi, zone, h?} */
@@ -537,7 +541,7 @@ export class Game {
     let dmg = a.dmg || 0, tk = 0;
     const tcol = g ? (this.top(g.h).color || []) : [];
     for (const x of a.tokkou || []) if (tcol.includes(x.color)) tk += x.val;
-    const mod = this.s.mods.filter(m => m.turn === this.s.turn && (m.hid === hid)).reduce((s, m) => s + m.val, 0);
+    const mod = this.s.mods.filter(m => m.turn === this.s.turn && (m.hid === hid)).reduce((s, m) => s + m.val, 0) + this.passive(f.h).arts;
     return { base: dmg, tokkou: tk, mod, bonus, total: Math.max(0, dmg + tk + mod + bonus) };
   }
 
@@ -558,7 +562,7 @@ export class Game {
     f.h.cards.push(id); f.h.bloomed = this.s.turn;
     const d = this.def(id);
     this.log("bloom", this.P(f.pi).name, from, d.name, d.bloom);
-    return this.ok({ effects: (d.keywords || []).filter(k => k.kind === "bloom") });
+    return this.ok({ hid, effects: (d.keywords || []).filter(k => k.kind === "bloom") });
   }
   collab(hid) {
     const r = this.canCollab(hid); if (!r.ok) return r;
@@ -568,7 +572,7 @@ export class Game {
     if (p.collab) this._setPos(f.pi, p.collab, "back");
     this._setPos(f.pi, f.h, "collab");
     this.log("collab", p.name, this.top(f.h).name);
-    return this.ok({ effects: (this.top(f.h).keywords || []).filter(k => k.kind === "collab") });
+    return this.ok({ hid, effects: (this.top(f.h).keywords || []).filter(k => k.kind === "collab") });
   }
   baton(hid, payIds) {
     const r = this.canBaton(hid); if (!r.ok) return r;
@@ -654,7 +658,7 @@ export class Game {
   _m(fn) {
     this.snapshot();
     const r = fn();
-    if (r && r.ok === false) { this._dropSnapshot(); return r; }
+    if (r && r.ok === false) { if (!this._quiet) this._dropSnapshot(); return r; }
     this._checkWin();
     return r || this.ok();
   }
