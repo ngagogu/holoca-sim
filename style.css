@@ -53,7 +53,6 @@ textarea.code.tall { height: 50vh; }
 
 /* カード・デッキ */
 .deckwrap { display: grid; grid-template-columns: 1fr 380px; gap: 14px; align-items: start; }
-@media (max-width: 900px) { .deckwrap { grid-template-columns: 1fr; } }
 .pane { background: var(--pane); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }
 .deckpane { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
 .filters { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -137,8 +136,7 @@ details.rates { margin-top: 14px; }
 .banner:empty { min-height: 0; margin: 0; padding: 0; }
 .banner .win { font-size: 18px; }
 .board-wrap { display: grid; grid-template-columns: 1fr 300px; gap: 10px; align-items: start; }
-@media (max-width: 1100px) { .board-wrap { grid-template-columns: 1fr; } }
-.board { display: flex; flex-direction: column; gap: 10px; --card-w: 72px; }
+.board { display: flex; flex-direction: column; gap: 10px; --card-w: clamp(52px, 5.4vw, 76px); --hm-w: clamp(58px, 6.6vw, 96px); --zone-w: 72px; min-width: 0; }
 .pside { background: var(--pane); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
 .pside.active-side { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .pname { font-weight: bold; font-size: 13px; margin-bottom: 4px; }
@@ -149,19 +147,19 @@ details.rates { margin-top: 14px; }
 .skills { display: flex; flex-direction: column; gap: 3px; max-width: 130px; }
 .skills .sk { font-size: 11px; text-align: left; background: #7a3fd0; }
 .skills .sk.used { background: #888; text-decoration: line-through; }
-.zone { width: 72px; border: 1px dashed var(--line); border-radius: 8px; padding: 4px; text-align: center; cursor: pointer; background: rgba(127,127,127,.05); position: relative; }
+.zone { width: var(--zone-w); border: 1px dashed var(--line); border-radius: 8px; padding: 4px; text-align: center; cursor: pointer; background: rgba(127,127,127,.05); position: relative; }
 .zone:hover { border-color: var(--accent); }
 .zone .zl { font-size: 10px; color: var(--muted); }
 .zone .zn { font-size: 18px; font-weight: bold; }
 .newcheer { --card-w: 54px; margin: 2px auto 0; animation: flip .4s both; }
 .stage { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .frontrow { display: flex; gap: 14px; justify-content: center; }
-.slot { position: relative; min-width: calc(var(--hm-w) + 12px); min-height: 140px; border: 1px dashed var(--line); border-radius: 10px; padding: 14px 6px 6px; display: flex; justify-content: center; }
+.slot { position: relative; min-width: calc(var(--hm-w) + 12px); min-height: calc(var(--hm-w) * 1.4 + 22px); border: 1px dashed var(--line); border-radius: 10px; padding: 14px 6px 6px; display: flex; justify-content: center; }
 .slbl { font-size: 10px; color: var(--muted); }
 .slot .slbl { position: absolute; top: 1px; left: 6px; }
-.backrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; border: 1px dashed var(--line); border-radius: 10px; padding: 4px 6px; min-height: 120px; }
+.backrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; border: 1px dashed var(--line); border-radius: 10px; padding: 4px 6px; min-height: calc(var(--hm-w) * 1.4 + 22px); }
 .backrow .slbl { width: 100%; }
-.hm { position: relative; width: var(--hm-w); cursor: pointer; transition: transform .2s; --card-w: var(--hm-w); }
+.hm { position: relative; flex: 0 0 auto; width: var(--hm-w); cursor: pointer; transition: transform .2s; --card-w: var(--hm-w); }
 .hm.rest { transform: rotate(90deg) scale(.82); }
 .hm .hpb { position: absolute; left: 2px; top: 2px; z-index: 2; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; padding: 0 5px; border-radius: 6px; font-weight: bold; }
 .hm .hpb.dmg { background: var(--ng); }
@@ -175,7 +173,7 @@ details.rates { margin-top: 14px; }
 .hand { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; padding: 6px 2px; border-top: 1px solid var(--line); margin-top: 6px; }
 .pside.top .hand { border-top: 0; border-bottom: 1px solid var(--line); margin: 0 0 6px; }
 .hand .slbl { width: 100%; }
-.hc { cursor: pointer; transition: transform .1s; }
+.hc { flex: 0 0 auto; cursor: pointer; transition: transform .1s; }
 .hc:hover { transform: translateY(-4px); }
 .hc.sel .cimg { outline: 3px solid var(--accent2); }
 .hc.selc .cimg { outline: 3px solid var(--accent); }
@@ -200,17 +198,171 @@ details.rates { margin-top: 14px; }
 .vb { display: flex; flex-wrap: wrap; gap: 2px; }
 .vb small { width: 100%; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vb button { font-size: 10px; padding: 1px 4px; }
-@media (max-width: 640px) {
-  .board { --card-w: 52px; --hm-w: 64px; }
-  :root { --hm-w: 64px; }
-  .field { grid-template-columns: 1fr; }
-  .lcol, .rcol { flex-direction: row; flex-wrap: wrap; justify-content: center; }
-  .skills { flex-direction: row; max-width: none; }
-  .slot { min-height: 100px; }
-  header.top h1 { font-size: 15px; }
-  header.top { position: static; }
-  .deckpane, .side { position: static; max-height: none; }
-}
 
 .dlsteps li { margin: 8px 0; }
 a.bml { display: inline-block; margin: 6px 0; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: #fff; text-decoration: none; font-weight: bold; cursor: grab; }
+
+/* ============================================================ 画面サイズ対応
+   PC ≥1200 / iPad横 1000–1199 / iPad縦 700–999 / スマホ縦 <700 / スマホ横（高さ<540）*/
+.msum, .msum-close, #blogBtn { display: none; }
+.tabs .ts { display: none; }
+body { padding-bottom: env(safe-area-inset-bottom); }
+header.top { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+main { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+
+/* タッチ端末：押しやすく、入力で拡大されないように */
+@media (pointer: coarse) {
+  button { min-height: 36px; }
+  button.small { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+  select, input[type=search], input[type=text], input[type=number], textarea { font-size: 16px; min-height: 36px; }
+  .tile .tbar button { min-height: 28px; padding: 2px 9px; }
+  .menu button { padding: 10px 14px; font-size: 15px; }
+}
+
+/* 盤面を詰める（iPad・小さめのPC・横長の画面） */
+@media (max-width: 1199px), (max-height: 900px) {
+  .lcol { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto auto; gap: 4px 6px; align-items: start; }
+  .lcol .oshi { grid-row: 1 / 4; --card-w: calc(var(--hm-w) * .78); }
+  .skills { max-width: 120px; }
+  .skills .sk { font-size: 10.5px; padding: 3px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+  .zone { width: auto; min-width: 86px; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 3px 8px; }
+  .zone .zl { font-size: 10px; } .zone .zn { font-size: 16px; }
+  .newcheer { position: absolute; right: 100%; top: 0; margin: 0 4px 0 0; }
+  .rcol { gap: 4px; }
+}
+/* 横長の画面：センター/コラボとバックを横に並べる */
+@media (orientation: landscape) and (min-width: 700px) {
+  .stage { flex-direction: row; align-items: stretch; gap: 8px; }
+  .backrow { flex: 1; flex-wrap: nowrap; overflow-x: auto; position: relative; padding-top: 14px; min-width: 0; }
+  .backrow .slbl { position: absolute; top: 1px; left: 6px; width: auto; }
+  .board { --hm-w: clamp(50px, min(11vh, 6.4vw), 96px); --card-w: clamp(44px, min(8.5vh, 5vw), 74px); }
+  .hand { flex-wrap: nowrap; overflow-x: auto; }
+  .hand .slbl { width: auto; flex: 0 0 auto; writing-mode: vertical-rl; }
+}
+
+/* iPad横・小さめのPC */
+@media (max-width: 1199px) {
+  .board-wrap { grid-template-columns: 1fr 240px; }
+  .deckwrap { grid-template-columns: 1fr 340px; }
+}
+
+/* iPad縦 */
+@media (max-width: 999px) {
+  .deckwrap { grid-template-columns: 1fr 300px; gap: 10px; }
+  .grid { --card-w: 78px; gap: 6px; }
+  .board-wrap { grid-template-columns: 1fr; }
+  .side { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .side h4 { display: none; }
+  .bdetail, .log { max-height: 220px; }
+  .log { border-top: 0; border-left: 1px solid var(--line); padding-left: 8px; }
+  .board { --card-w: clamp(50px, 7vw, 70px); --hm-w: clamp(60px, 9.4vw, 88px); }
+  .backrow, .hand { flex-wrap: nowrap; overflow-x: auto; }
+  .backrow { position: relative; padding-top: 14px; }
+  .backrow .slbl { position: absolute; top: 1px; left: 6px; width: auto; }
+  .hand .slbl { width: auto; flex: 0 0 auto; writing-mode: vertical-rl; }
+  .pack.big .pk-c { --card-w: 96px; }
+  .detail { grid-template-columns: 200px 1fr; }
+  .detail .dimg .cimg { --card-w: 200px; }
+}
+
+/* スマホ縦（と狭い画面）：タブは下、デッキは下からのシート、盤面は縦積み */
+@media (max-width: 699px) {
+  header.top { position: static; flex-wrap: nowrap; gap: 8px; padding-top: max(8px, env(safe-area-inset-top)); }
+  header.top h1 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #edLbl { display: none; }
+  .hdr-r { margin-left: auto; flex: 0 0 auto; }
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; justify-content: space-around; flex-wrap: nowrap; gap: 0;
+    background: var(--pane); border-top: 1px solid var(--line); padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(0,0,0,.08); }
+  .tabs button { flex: 1; padding: 8px 2px; font-size: 12px; border-radius: 10px; min-height: 42px; }
+  .tabs .tl { display: none; } .tabs .ts { display: inline; }
+  main { padding-top: 8px; padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  footer.foot { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(116px + env(safe-area-inset-bottom)); }
+  dialog { max-width: 100vw; width: 100vw; max-height: 88vh; margin: auto 0 0; border-radius: 16px 16px 0 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .detail { grid-template-columns: 1fr; }
+  .detail .dimg .cimg { --card-w: 170px; margin: 0 auto; }
+
+  /* デッキ */
+  .deckwrap { grid-template-columns: 1fr; }
+  .grid { --card-w: 30vw; grid-template-columns: repeat(3, 1fr); }
+  .filters select { flex: 1 1 45%; min-width: 0; }
+  .guide { font-size: 12px; gap: 4px 10px; }
+  .msum { display: flex; position: fixed; left: 8px; right: 8px; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 35; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 12px; background: var(--accent); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.25); font-size: 13px; }
+  .msum b { font-size: 14px; } .msum .warnc { color: #ffe066; } .msum .sp { flex: 1; }
+  .msum button { background: #fff; color: var(--accent); font-weight: bold; }
+  #view-deck { padding-bottom: 50px; }
+  .deckpane { position: fixed; inset: 0; z-index: 50; max-height: none; border-radius: 0; padding: max(10px, env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom)); overflow: auto; transform: translateY(105%); transition: transform .25s; }
+  .deckpane.open { transform: none; }
+  .msum-close { display: block; position: sticky; top: 0; margin: -4px 0 8px auto; z-index: 2; }
+  .slist .qty { max-width: none; }
+
+  /* 開封・確率 */
+  .pack { align-items: flex-start; }
+  .pack .pk-h { width: 22px; }
+  .pack .pk-c { --card-w: calc((100vw - 90px) / 4); gap: 4px; }
+  .pack.big .pk-c { --card-w: calc((100vw - 90px) / 4); }
+  .conds select { max-width: 46vw; }
+  .tbl th, .tbl td { padding: 3px 5px; font-size: 12px; }
+
+  /* 盤面：推し・スキル／カウンター5つ／ステージ の順に詰める */
+  .bar { gap: 6px; padding: 6px; font-size: 13px; }
+  .bar .sp { display: none; }
+  .bar .ph { flex: 1 1 auto; }
+  #blogBtn { display: inline-block; }
+  .board { --card-w: 15vw; --hm-w: min(19vw, 76px); gap: 8px; }
+  .pside { padding: 6px; }
+  .field { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; align-items: stretch; }
+  .lcol, .rcol { display: contents; }
+  .lcol .oshi { grid-row: auto; grid-column: 1; --card-w: 44px; }
+  .skills { grid-column: 2 / 6; max-width: none; flex-direction: column; justify-content: center; }
+  .skills .sk { max-width: none; }
+  .zone { min-width: 0; flex-direction: column; align-items: center; padding: 2px; gap: 0; }
+  .zone .zl { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .zone .zn { font-size: 15px; }
+  .stage { grid-column: 1 / -1; grid-row: 3; }
+  .newcheer { position: static; --card-w: 34px; margin: 2px auto 0; }
+  .frontrow { gap: 8px; }
+  .slot { min-width: calc(var(--hm-w) + 8px); padding: 12px 3px 3px; }
+  .backrow { flex-wrap: nowrap; overflow-x: auto; gap: 6px; position: relative; padding-top: 14px; -webkit-overflow-scrolling: touch; }
+  .backrow .slbl { position: absolute; top: 1px; left: 6px; width: auto; }
+  .hand { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 8px; }
+  .hand .slbl { width: auto; flex: 0 0 auto; writing-mode: vertical-rl; }
+  .cback { width: 28px; flex: 0 0 auto; }
+  .hm .hpb { font-size: 10px; } .dot.big { width: 10px; height: 10px; }
+  .chip { font-size: 8px; }
+  .side { display: none; grid-template-columns: 1fr; }
+  .side.show { display: grid; }
+  .log { border-left: 0; padding-left: 0; }
+  .menu.sheet { left: 0 !important; right: 0; top: auto !important; bottom: 0; border-radius: 16px 16px 0 0; max-height: 70vh; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+}
+
+/* スマホ横（高さが低い） */
+@media (max-height: 540px) and (orientation: landscape) {
+  header.top { position: static; padding-top: 4px; padding-bottom: 4px; }
+  header.top h1 { display: none; }
+  .tabs { position: static; flex-wrap: nowrap; overflow-x: auto; box-shadow: none; border: 0; padding: 0; background: transparent; }
+  .tabs button { flex: 0 0 auto; padding: 4px 10px; font-size: 12px; min-height: 30px; }
+  main { padding-top: 6px; padding-bottom: 20px; }
+  footer.foot { padding-bottom: 16px; }
+  .toast { bottom: 12px; }
+  .msum { display: none; }
+  .deckwrap { grid-template-columns: 1fr 300px; }
+  .grid { --card-w: 70px; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+  .deckpane { position: sticky; top: 4px; transform: none; inset: auto; z-index: auto; max-height: calc(100vh - 16px); padding: 10px; border-radius: var(--radius); }
+  .msum-close { display: none; }
+  .board-wrap { grid-template-columns: 1fr; }
+  .board { --hm-w: 15vh; --card-w: 12vh; gap: 6px; }
+  .pside { padding: 4px 6px; }
+  .pname { font-size: 11px; margin-bottom: 2px; }
+  .slot { padding: 12px 3px 3px; }
+  .hand { margin-top: 3px; padding: 3px 2px; }
+  .side { display: none; position: static; }
+  .side.show { display: grid; grid-template-columns: 1fr 1fr; }
+  #blogBtn { display: inline-block; }
+  .bar { padding: 4px 8px; }
+  dialog { max-height: 94vh; }
+  .menu.sheet { left: 0 !important; right: 0; top: auto !important; bottom: 0; border-radius: 16px 16px 0 0; max-height: 92vh; }
+}
+
+/* 相手の伏せた手札は小さく */
+.hidden-hand .cback { width: 26px; flex: 0 0 auto; }

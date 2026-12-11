@@ -2,7 +2,7 @@
 const DICT = {
   ja: {
     appTitle: "ホロカ シミュレーター",
-    tabDeck: "カード・デッキ", tabPack: "パック開封", tabProb: "確率計算", tabSolo: "一人回し", tabBattle: "対戦",
+    tabDeck: "カード・デッキ", tabDeckS: "デッキ", tabPackS: "開封", tabProbS: "確率", tabSoloS: "一人回し", tabBattleS: "対戦", tabPack: "パック開封", tabProb: "確率計算", tabSolo: "一人回し", tabBattle: "対戦",
     edition: "カードの版", edJa: "日本語版", edEn: "英語版", uiLang: "EN",
     loading: "カードデータを読み込み中…", loadFail: "カードデータを読めませんでした。GitHub Actions でデータ取得が済んでいるか確認してください。",
     dataAt: "データ取得日時", unofficial: "非公式のファンツールです。カード画像・名称などの権利は各権利者に帰属します。画像は公式サイトのものを直接表示しています。",
@@ -25,6 +25,7 @@ const DICT = {
     dl_step2: "デッキコードを入れて、デッキログでデッキを開きます。", dl_code: "デッキコード", dl_open: "デッキログで開く",
     dl_step3: "開いたデッキログのページで、登録したブックマーク「ホロカシミュへ送る」を押すと、このサイトにそのデッキが読み込まれます。",
     dl_notHere: "デッキログのデッキ表示ページ（…/view/デッキコード）で使ってください", fromHash: "デッキを読み込みました。残す場合は「保存」を押してください",
+    showDeck: "デッキを見る", logBtn: "ログ・詳細",
     deck: "デッキ", deckName: "デッキ名", newDeck: "新規", saveDeck: "保存", deleteDeck: "削除", savedDecks: "保存したデッキ一覧",
     mainDeck: "メインデッキ", cheerDeck: "エールデッキ", oshiSlot: "推し", empty: "（未選択）",
     shareUrl: "共有URLをコピー", copyCode: "デッキコードをコピー", importCode: "デッキコードを読み込む", textList: "テキストで出力",
@@ -77,7 +78,7 @@ const DICT = {
   },
   en: {
     appTitle: "holoca Simulator",
-    tabDeck: "Cards & Deck", tabPack: "Pack Opening", tabProb: "Probability", tabSolo: "Solo Play", tabBattle: "Battle",
+    tabDeck: "Cards & Deck", tabDeckS: "Deck", tabPackS: "Packs", tabProbS: "Odds", tabSoloS: "Solo", tabBattleS: "Battle", tabPack: "Pack Opening", tabProb: "Probability", tabSolo: "Solo Play", tabBattle: "Battle",
     edition: "Edition", edJa: "Japanese", edEn: "English", uiLang: "日本語",
     loading: "Loading card data…", loadFail: "Could not load card data. Check that the GitHub Actions data fetch has run.",
     dataAt: "Data fetched", unofficial: "Unofficial fan tool. All card images and names belong to their respective rights holders. Images are displayed directly from the official site.",
@@ -100,6 +101,7 @@ const DICT = {
     dl_step2: "Enter the deck code and open the deck on Deck Log.", dl_code: "Deck code", dl_open: "Open on Deck Log",
     dl_step3: "On that Deck Log page, press the \"Send to holoca Sim\" bookmark. The deck opens here.",
     dl_notHere: "Use this on a Deck Log deck page (…/view/CODE)", fromHash: "Deck loaded. Press Save to keep it",
+    showDeck: "View deck", logBtn: "Log / details",
     deck: "Deck", deckName: "Deck name", newDeck: "New", saveDeck: "Save", deleteDeck: "Delete", savedDecks: "Saved decks",
     mainDeck: "Main deck", cheerDeck: "Cheer deck", oshiSlot: "Oshi", empty: "(none)",
     shareUrl: "Copy share URL", copyCode: "Copy deck code", importCode: "Import deck code", textList: "Export as text",

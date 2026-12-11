@@ -231,7 +231,10 @@ export class DeckView {
     this.render();
   }
   onLang() { this.render(); }
-  onDeck() { this.changed(); }
+  onDeck() {
+    if (this.app.deck.oshi && this.f.type === "oshi") { this.f.type = ""; autosave(this.app.edition, this.app.deck); this.render(); return; }
+    this.changed();
+  }
   show() { this.renderDeck(); }
   changed() { autosave(this.app.edition, this.app.deck); this.renderDeck(); this.renderGrid(); }
 
@@ -270,6 +273,7 @@ export class DeckView {
       </div>
       <div class="pane deckpane" id="dpane"></div>
     </div>
+    <div class="msum" id="msum"></div>
     <input id="dfile" type="file" accept=".json,application/json,.txt,text/plain" hidden>`;
     const on = (id, ev, fn) => this.el.querySelector("#" + id).addEventListener(ev, fn);
     let timer;
@@ -279,6 +283,7 @@ export class DeckView {
     for (const [id, k] of [["dtype", "type"], ["dcolor", "color"], ["dbloom", "bloom"], ["dset", "set"]]) on(id, "change", e => { this.f[k] = e.target.value; this.limit = PAGE; this.renderGrid(); });
     on("dmore", "click", () => { this.limit += PAGE; this.renderGrid(); });
     on("dfile", "change", e => this.readFile(e.target));
+    on("msum", "click", () => this.togglePane(true));
     const grid = this.el.querySelector("#dgrid");
     grid.addEventListener("click", e => {
       const tile = e.target.closest(".tile");
@@ -369,6 +374,7 @@ export class DeckView {
     const cur = d.id && all.find(x => x.id === d.id);
     const dirty = !cur || !deckEq(cur.deck, d);
     const block = saveBlock(d);
+    const nm = count(d.main), nc = count(d.cheer);
     const row = (no, n, zone) => {
       const c = db.get(no);
       const sub = c ? (c.type === "holomem" ? `${c.bloom || ""}${c.buzz ? " Buzz" : ""} HP${c.hp || ""}` : typeLabel(c)) : "";
@@ -382,7 +388,6 @@ export class DeckView {
       groups[gi][1].push([no, n]);
     }
     const grpName = k => k === "support" ? t("support") : k === "other" ? t("other") : k;
-    const nm = count(d.main), nc = count(d.cheer);
     const msgs = validateDeck(db, d);
     const savedHTML = saved.length ? saved.map(x => {
       const o = x.deck.oshi && db.get(x.deck.oshi);
@@ -391,7 +396,10 @@ export class DeckView {
         <span class="nm"><b>${esc(x.name || t("noName"))}</b><small>${ok ? "✓" : "⚠"} ${count(x.deck.main)}/50・${count(x.deck.cheer)}/20｜${esc((x.updated || "").slice(0, 10))}</small></span>
         <span class="qty"><button class="small sOpen">${esc(t("open"))}</button><button class="small sCopy">${esc(t("duplicate"))}</button><button class="small sRen">${esc(t("rename"))}</button><button class="small sDel">${esc(t("deleteDeck"))}</button></span></li>`;
     }).join("") : `<li class="muted">${esc(t("noSaved"))}</li>`;
+    const ms = this.el.querySelector("#msum");
+    if (ms) ms.innerHTML = `<span>${d.oshi ? "✓" : "・"}${esc(t("oshiSlot"))}</span><b class="${nm === 50 ? "" : "warnc"}">${nm}/50</b><span>${esc(t("cheer"))} ${nc}/20</span><span class="sp"></span>${dirty && (nm || d.oshi) ? `<small>${esc(t("unsaved"))}</small>` : ""}<button class="small">${esc(t("showDeck"))}</button>`;
     pane.innerHTML = `
+      <button class="small msum-close" id="pclose">✕ ${esc(t("close"))}</button>
       <details class="saved"${this.showSaved ? " open" : ""}><summary><b>${esc(t("savedDecks"))}（${saved.length}）</b></summary>
         <div class="row wrap"><button id="sNew" class="small">＋ ${esc(t("newDeck"))}</button><button id="sExport" class="small">⬇ ${esc(t("exportFile"))}</button><button id="sImport" class="small">⬆ ${esc(t("importFile"))}</button></div>
         <ul class="dlist slist">${savedHTML}</ul>
@@ -430,6 +438,7 @@ export class DeckView {
       </div>`;
     const q = id => pane.querySelector("#" + id);
     const on = (id, fn) => { const e = q(id); if (e) e.addEventListener("click", fn); };
+    on("pclose", () => this.togglePane(false));
     pane.querySelector("details.saved").addEventListener("toggle", e => { this.showSaved = e.target.open; });
     q("dname").addEventListener("input", e => { d.name = e.target.value; autosave(this.app.edition, d); });
     q("dname").addEventListener("change", () => this.renderDeck());
@@ -523,9 +532,15 @@ export class DeckView {
         });
       });
     });
-    on("goProb", () => this.app.goto("prob"));
-    on("goSolo", () => this.app.goto("solo"));
-    on("goBattle", () => this.app.goto("battle"));
+    on("goProb", () => this.togglePane(false) || this.app.goto("prob"));
+    on("goSolo", () => this.togglePane(false) || this.app.goto("solo"));
+    on("goBattle", () => this.togglePane(false) || this.app.goto("battle"));
+  }
+
+  togglePane(open) {
+    const p = this.el.querySelector("#dpane");
+    if (p) p.classList.toggle("open", open);
+    document.body.style.overflow = open && window.innerWidth < 700 ? "hidden" : "";
   }
 
   /** デッキログ（ブシナビ）のデッキを取り込む：デッキログのページ上でブックマークレットを押してもらう */

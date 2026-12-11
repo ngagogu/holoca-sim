@@ -134,6 +134,7 @@ export class BoardView {
         <span class="sp"></span>
         ${phase === "main" ? `<button id="bperf">${esc(s.solo && g.firstPlayerFirstTurn() || (s.strict && g.firstPlayerFirstTurn()) ? t("endTurn") : t("toPerformance"))}</button>` : ""}
         ${phase === "performance" ? `<button id="bend">${esc(t("endTurn"))}</button>` : ""}
+        <button id="blogBtn" class="small">${esc(t("logBtn"))}</button>
         <button id="bundo" class="small">${esc(t("undo"))}</button>
         <button id="bdice" class="small">🎲 ${esc(t("a_dice"))}</button>
         <button id="brestart" class="small">${esc(t("restart"))}</button>
@@ -144,7 +145,7 @@ export class BoardView {
           ${top !== null ? this.sideHTML(top, true) : ""}
           ${this.sideHTML(bottom, false)}
         </div>
-        <aside class="side">
+        <aside class="side${this.showLog ? " show" : ""}">
           <div id="bdetail" class="bdetail">${this.detailNo ? this.detailHTML(this.detailNo) : `<p class="muted small">${esc(t("effectNote"))}</p>`}</div>
           <h4>${esc(t("log"))}</h4>
           <div class="log" id="blog">${s.log.slice(-200).map(e => `<div class="${e.k === "turn" ? "lt" : e.k.startsWith("m") ? "lm" : ""}">${esc(this.fmtLog(e))}</div>`).join("")}</div>
@@ -152,6 +153,7 @@ export class BoardView {
       </div>`;
     const logEl = this.el.querySelector("#blog"); logEl.scrollTop = logEl.scrollHeight;
     const q = s2 => this.el.querySelector(s2);
+    q("#blogBtn").addEventListener("click", () => { this.showLog = !this.showLog; q(".side").classList.toggle("show", this.showLog); if (this.showLog) q(".side").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
     q("#bundo").addEventListener("click", () => { if (g.undo()) { this.clearModes(); this.render(); } });
     q("#bdice").addEventListener("click", () => { const r = g.mDice(s.active); this.app.toast("🎲 " + r.value); this.render(); });
     q("#brestart").addEventListener("click", () => { clearTimeout(this.cpuTimer); this.g = null; this.render(); });
@@ -533,7 +535,7 @@ export class BoardView {
   menu(e, actions) {
     this.closeMenu();
     const m = document.createElement("div");
-    m.className = "menu";
+    m.className = "menu" + (window.innerWidth < 700 || (window.innerHeight < 540 && window.innerWidth > window.innerHeight) ? " sheet" : "");
     m.innerHTML = actions.map((a, i) => a.sep ? `<hr>` : `<button data-i="${i}"${a.err ? ` class="dis" title="${esc(a.err)}"` : ""}>${esc(a.label)}${a.err ? `<small>${esc(a.err)}</small>` : ""}</button>`).join("");
     document.body.appendChild(m);
     const r = m.getBoundingClientRect();

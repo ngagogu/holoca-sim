@@ -34,6 +34,7 @@ export const App = {
   },
   goto(tab) {
     this.tab = tab;
+    document.body.style.overflow = "";
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
     for (const k of Object.keys(this.views)) $("view-" + k).hidden = k !== tab;
     const v = this.views[tab];
@@ -44,7 +45,8 @@ export const App = {
 
 function applyTexts() {
   document.documentElement.lang = lang();
-  for (const id of ["appTitle", "tabDeck", "tabPack", "tabProb", "tabSolo", "tabBattle"]) $(id).textContent = t(id);
+  $("appTitle").textContent = t("appTitle");
+  for (const id of ["tabDeck", "tabPack", "tabProb", "tabSolo", "tabBattle"]) $(id).innerHTML = `<span class="tl">${esc(t(id))}</span><span class="ts">${esc(t(id + "S"))}</span>`;
   $("edLbl").textContent = t("edition") + " ";
   $("edition").options[0].textContent = t("edJa");
   $("edition").options[1].textContent = t("edEn");
