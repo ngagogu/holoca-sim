@@ -78,6 +78,7 @@ jobs:
         run: |
           mkdir -p _site/data
           cp index.html style.css pack_rates.json _site/
+          cp *.webmanifest *.png _site/ 2>/dev/null || true   # オフライン用（ホーム画面のアイコンなど）
           for f in *.js; do cp "$f" _site/; done
           for ed in ja en; do
             if [ -f data/$ed/cards.json ]; then mkdir -p _site/data/$ed && cp data/$ed/cards.json _site/data/$ed/; fi
