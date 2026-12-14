@@ -127,7 +127,7 @@ export class BoardView {
     q("#sundo").addEventListener("change", e => this.setUndo(e.target.checked));
     q("#sfx").addEventListener("change", e => { c.fx = e.target.checked; try { localStorage.setItem("hs.fx", c.fx ? "1" : "0"); } catch {} this.renderSetup(); });
     q("#sstart").addEventListener("click", () => this.start());
-    q("#sgoDeck").addEventListener("click", () => this.app.goto("deck"));
+    q("#sgoDeck").addEventListener("click", () => { this.app._askDeckStart = true; this.app.goto("deck"); this.app._askDeckStart = false; });
   }
   start() {
     const c = this.cfg, battle = this.mode === "battle";
@@ -165,6 +165,7 @@ export class BoardView {
     if (this._seenLog === undefined || this._seenLog > log.length) this._seenLog = Math.max(0, log.length - (this._seenGame === this._gid ? 0 : log.length));
     for (const e of log.slice(this._seenLog)) if (e.k === "stage") this.app.toast("✨ " + this.fmtLog(e), 4000);
     this._seenLog = log.length; this._seenGame = this._gid;
+    if (this.g.s.fxQueue && this.g.s.fxQueue.length && !this.fx && !this._draining) setTimeout(() => this.drainFx(), 0);
     // 配置（準備）の番が来たら、一度だけ自分のステージが見える位置へ
     const pd = this.g && this.g.s.pending[0];
     if (pd && pd.kind === "setup" && (this.cpu === null || pd.p !== this.cpu) && this._setupScrolled !== this._gid + ":" + pd.p) {
@@ -540,6 +541,10 @@ export class BoardView {
     const prog = steps ? { steps, auto: 1 } : compile(text);
     if (!this.fxOn() || !prog.auto || this.fx) { this.effectToast(label, text); return ctx; }
     const cpu = this.cpuPoint(ctx.pi);
+    if (ctx.lookBonus === undefined && g.stageLookBonus) {
+      const fh = ctx.hid && g.findH(ctx.hid);
+      ctx.lookBonus = g.stageLookBonus(ctx.pi, ctx.src || (fh ? { def: g.top(fh.h) } : null));
+    }
     this.fx = { label, cpu }; g._quiet = true;
     this.closeMenu(); this.render();
     try { ctx = await runSteps(g, prog.steps, ctx, cpu ? this.autoUI() : this.fxUI(ctx.pi)); }
@@ -547,6 +552,18 @@ export class BoardView {
     finally { g._quiet = false; this.fx = null; this.fxManual = null; this.pick = null; }
     this.render();
     return ctx;
+  }
+  /** 推しステージスキルなど、エンジンが「選ぶ処理」を頼んできた効果を順に処理する */
+  async drainFx() {
+    const g = this.g;
+    if (!g || this.fx || this._draining) return;
+    this._draining = true;
+    try {
+      while (g.s.fxQueue && g.s.fxQueue.length && g.s.step !== "over") {
+        const it = g.s.fxQueue.shift();
+        await this.runEffect("◆ " + it.label, it.text, { pi: it.p });
+      }
+    } finally { this._draining = false; }
   }
   async runKeywords(effects, kw, pi, hid) {
     for (const k of effects || []) await this.runEffect(t(kw) + "「" + k.name + "」", k.text, { pi, hid });
@@ -576,7 +593,7 @@ export class BoardView {
     if (g.s.step === "over" || !g.findH(hid)) return this.render();
     if (tgt && !g.findH(tgt)) { this.app.toast(t("fxTargetGone")); return this.render(); }
     g._quiet = true;
-    const r = g.arts(hid, i, tgt, ctx.artsPlus || 0);
+    const r = g.arts(hid, i, tgt, ctx.artsPlus || 0, { declared: true });
     g._quiet = false;
     if (r.ok === false) { this.app.toast("✕ " + t(r.err)); return this.render(); }
     this.artsToast(a, r);
@@ -722,7 +739,7 @@ export class BoardView {
     const go = async x => {
       const ok = await this.precheckText(sk.text, { pi });
       if (!ok) return;
-      this.act(g.useOshi(pi, kind, x), r => this.runEffect(`${kind === "sp" ? "SP" : "★"} ${sk.name}`, sk.text, { pi, x }));
+      this.act(g.useOshi(pi, kind, x), r => this.runEffect(`${kind === "sp" ? "SP" : "★"} ${sk.name}`, sk.text, { pi, x, paidCards: r.paid || [], src: { oshi: true } }));
     };
     if (sk.cost === "X") this.askNum(t("p_x"), "1", go); else go();
   }

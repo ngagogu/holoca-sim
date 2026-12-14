@@ -109,3 +109,24 @@ test("効果の処理は1回で巻き戻せる", async () => {
   g.undo();
   assert.equal(g.P(0).hand.length, n);
 });
+test("エールを1枚ずつ付け替えるコスト（らでん hBP04-025 のアーツ）", async () => {
+  const g = game(), P = g.P(0);
+  // バックを2人にして、センターにエール2枚
+  const debs = P.deck.filter(id => g.def(id).bloom === "Debut").slice(0, 2);
+  for (const id of debs) g.mPlaceH(id, "back");
+  P.center.cheers.push(P.cheerDeck.shift(), P.cheerDeck.shift());
+  const before = P.center.cheers.length;
+  const ctx = await run(g, "自分の推しホロメンが〈そら〉の時、このホロメンのエール2枚を、自分のバックホロメン2人に1枚ずつ付け替えられる:このアーツ+30。");
+  assert.equal(ctx.artsPlus, 30);
+  assert.equal(P.center.cheers.length, before - 2);
+  assert.deepEqual(P.back.map(h => h.cheers.length), [1, 1]);
+});
+test("推しスキルのコストでアーカイブしたホロパワーから手札に加える", async () => {
+  const g = game(), P = g.P(0);
+  const paid = [P.deck.shift(), P.deck.shift(), P.deck.shift()];
+  P.archive.push(...paid);
+  const n = P.hand.length;
+  await run(g, "この能力でホロパワーからアーカイブしたカードの中から1枚を手札に加える。", { paidCards: paid });
+  assert.equal(P.hand.length, n + 1);
+  assert.ok(paid.includes(P.hand.at(-1)));
+});

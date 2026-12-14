@@ -294,3 +294,85 @@ test("推しステージスキル：ゲーム開始前にデッキの上から10
   // 50 - 7（手札）- 10 - 1（1ターン目のドロー）+ 1（センターに出した分は手札から）
   assert.equal(g.P(0).deck.length, 50 - 7 - 10 - 1);
 });
+
+test("推しステージスキル：スバルのコスト・トワのもう1回・ぼたんの回数・リスのエール・めらの効果", async () => {
+  const { Game } = await import("./engine.js");
+  const mk = (oshiName, stage, holoName, arts) => {
+    const cards = [
+      { no: "OS", name: oshiName, type: "oshi", color: ["white"], life: 5, skills: [{ kind: "stage", name: "st", text: stage }] },
+      { no: "OO", name: "o", type: "oshi", color: ["white"], life: 5, skills: [] },
+      { no: "H", name: holoName, type: "holomem", color: ["white"], hp: 500, bloom: "Debut", arts },
+      { no: "C", name: "c", type: "cheer", color: ["white"] },
+    ];
+    const db = { m: new Map(cards.map(c => [c.no, c])), get(no) { return this.m.get(no); } };
+    const g = new Game(db, [{ oshi: "OS", main: { H: 50 }, cheer: { C: 20 } }, { oshi: "OO", main: { H: 50 }, cheer: { C: 20 } }], { first: 1, seed: 3 });
+    g.start();
+    let k = 0;
+    while (k++ < 200 && g.s.step !== "over") {
+      const pd = g.s.pending[0];
+      if (pd) {
+        if (pd.kind === "mulligan") g.resolve({ mull: false });
+        else if (pd.kind === "setup") g.resolve({ center: g.P(pd.p).hand[0], back: [g.P(pd.p).hand[1]] });
+        else g.resolve({ hid: g.P(pd.p).center.hid });
+        continue;
+      }
+      if (g.s.active === 0 && g.s.step === "main") break;
+      if (g.s.step === "main") g.endMain(); else g.endTurn();
+    }
+    return g;
+  };
+  // スバル：白-1
+  let g = mk("大空スバル", "自分の〈大空スバル〉全員のアーツに必要な白-1。", "大空スバル", [{ name: "A", cost: ["white", "white"], dmg: 10 }]);
+  assert.deepEqual(g.artsCost(0, g.P(0).center, g.top(g.P(0).center).arts[0]), ["white"]);
+  // リス：エールステップがもう1回（センターにエールが2枚）
+  g = mk("アユンダ・リス", "自分のセンターが〈アユンダ・リス〉なら、自分のエールステップの後に、もう1回エールステップを開始する。", "アユンダ・リス", []);
+  assert.equal(g.P(0).center.cheers.length, 2);
+  // トワ：異なるアーツ名ならもう1回
+  g = mk("常闇トワ", "自分のセンターの〈常闇トワ〉は、アーツを使った後、そのホロメンが持つ異なるアーツ名のアーツをもう1回使える。", "常闇トワ",
+    [{ name: "A", cost: [], dmg: 10 }, { name: "B", cost: [], dmg: 10 }]);
+  g.endMain();
+  const me = g.P(0).center.hid, opp = g.P(1).center.hid;
+  assert.equal(g.arts(me, 0, opp).ok, true);
+  assert.equal(g.canArts(me, 0, opp).ok, false);    // 同じアーツ名はだめ
+  assert.equal(g.arts(me, 1, opp).ok, true);        // 異なるアーツ名はもう1回
+  assert.equal(g.canArts(me, 0, opp).ok, false);
+  // めら：コラボした時、画面に効果の処理を頼む
+  g = mk("熱千めら", "自分のホロメンがコラボした時、自分のセンターが〈熱千めら〉なら、自分のデッキを1枚引き、手札1枚をアーカイブする。", "熱千めら", []);
+  assert.equal(g.collab(g.P(0).back[0].hid).ok, true);
+  assert.equal(g.s.fxQueue.length, 1);
+});
+
+test("推しステージスキル：マリンはパフォーマンスの開始時にもう1回Bloomできる", async () => {
+  const { Game } = await import("./engine.js");
+  const cards = [
+    { no: "OS", name: "宝鐘マリン", type: "oshi", color: ["red"], life: 5, skills: [{ kind: "stage", name: "st", text: "自分のパフォーマンスステップが開始する時、自分のコラボホロメンがいるなら、自分のこのターンにBloomしたセンターの〈宝鐘マリン〉を、自分の手札の青ホロメンを使ってもう1回Bloomできる。" }] },
+    { no: "OO", name: "o", type: "oshi", color: ["white"], life: 5, skills: [] },
+    { no: "D", name: "宝鐘マリン", type: "holomem", color: ["blue"], hp: 100, bloom: "Debut", arts: [] },
+    { no: "F", name: "宝鐘マリン", type: "holomem", color: ["blue"], hp: 150, bloom: "1st", arts: [] },
+    { no: "C", name: "c", type: "cheer", color: ["blue"] },
+  ];
+  const db = { m: new Map(cards.map(c => [c.no, c])), get(no) { return this.m.get(no); } };
+  const g = new Game(db, [{ oshi: "OS", main: { D: 25, F: 25 }, cheer: { C: 20 } }, { oshi: "OO", main: { D: 50 }, cheer: { C: 20 } }], { first: 1, seed: 4 });
+  g.start();
+  let k = 0;
+  while (k++ < 300 && g.s.step !== "over") {
+    const pd = g.s.pending[0];
+    if (pd) {
+      if (pd.kind === "mulligan") g.resolve({ mull: false });
+      else if (pd.kind === "setup") { const H = g.P(pd.p).hand.filter(id => g.def(id).bloom === "Debut"); g.resolve({ center: H[0], back: H.slice(1, 3) }); }
+      else g.resolve({ hid: g.P(pd.p).center.hid });
+      continue;
+    }
+    if (g.s.active === 0 && g.s.step === "main" && g.P(0).turns >= 2) break;
+    if (g.s.step === "main") g.endMain(); else g.endTurn();
+  }
+  const P = g.P(0);
+  const firsts = () => P.hand.filter(id => g.def(id).bloom === "1st");
+  while (firsts().length < 2) P.hand.push(P.deck.splice(P.deck.findIndex(id => g.def(id).bloom === "1st"), 1)[0]);
+  assert.equal(g.bloom(firsts()[0], P.center.hid).ok, true);
+  assert.equal(g.collab(P.back[0].hid).ok, true);
+  assert.equal(g.canBloom(firsts()[0], P.center.hid).ok, false);   // メインでは2回目はできない
+  g.endMain();
+  assert.equal(g.bloom(firsts()[0], P.center.hid).ok, true);        // パフォーマンスの開始時に、もう1回
+  assert.equal(g.canBloom(firsts()[0], P.center.hid).ok, false);    // 1度だけ
+});

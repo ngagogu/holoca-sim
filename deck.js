@@ -256,7 +256,7 @@ export class DeckView {
     if (this.app._deckFromHash || this._skipChooser) { this._skipChooser = false; return; }
     const d = this.app.deck;
     if (!d.oshi && !count(d.main) && !count(d.cheer) && !d.id) { this.startedNew = false; this.renderGrid(); return; }   // 空：画面の「作り方を選ぶ」を出す
-    this.startChooser();
+    if (this.app._askDeckStart) this.startChooser();
   }
 
   /** デッキ構築を開いたとき：新しく作る／デッキログからコピー／編集中のデッキの続き */

@@ -66,7 +66,7 @@ function resolvePending(g, pd) {
 }
 
 function canAttack(g, h) {
-  return (g.top(h).arts || []).some(a => g.payable(h.cheers, a.cost));
+  return (g.top(h).arts || []).some(a => g.payable(h.cheers, g.artsCost ? g.artsCost(h.owner, h, a) : a.cost));
 }
 
 function mainAction(g, pi) {

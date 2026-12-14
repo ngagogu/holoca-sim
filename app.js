@@ -105,7 +105,11 @@ function init() {
     solo: new BoardView($("view-solo"), App, "solo"),
     battle: new BoardView($("view-battle"), App, "battle"),
   };
-  document.querySelectorAll("#tabs button, #subtabs button").forEach(b => b.addEventListener("click", () => App.goto(b.dataset.tab)));
+  document.querySelectorAll("#tabs button, #subtabs button").forEach(b => b.addEventListener("click", () => {
+    App._askDeckStart = b.id === "subDeck";      // 「デッキ構築」を押したときだけ作り方を選ばせる
+    App.goto(b.dataset.tab);
+    App._askDeckStart = false;
+  }));
   try { const lp = localStorage.getItem("hs.play"); if (PLAY.includes(lp)) App.lastPlay = lp; } catch {}
   $("edition").addEventListener("change", e => loadEdition(e.target.value));
   $("bugBtn").addEventListener("click", () => openBugReport(App));

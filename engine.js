@@ -303,7 +303,18 @@ export class Game {
         f.h.cheers.push(pd.card);
         this.s.pending.shift();
         this.log(pd.kind, p.name, this.s.cards[pd.card].no, this.top(f.h).name);
-        if (pd.kind === "cheer") this.s.step = "main";
+        if (pd.kind === "cheer") {
+          this.s.step = "main";
+          // アユンダ・リス：センターが〈アユンダ・リス〉なら、エールステップの後にもう1回エールステップ
+          if (this.stageRe(pd.p, /^自分のセンターが〈([^〉]+)〉なら、自分のエールステップの後に、もう1回エールステップを開始する/, m => {
+            const P = this.P(pd.p);
+            return P.center && this.hasName(this.top(P.center), m[1]) && P.extraCheer !== this.s.turn && P.cheerDeck.length;
+          })) {
+            const P = this.P(pd.p); P.extraCheer = this.s.turn;
+            this.log("stage", P.name, this.stageSkill(pd.p).name, "cheerstep+1");
+            this.s.pending.push({ kind: "cheer", p: pd.p, card: P.cheerDeck.shift() });
+          }
+        }
         this._checkWin();
         return this.ok();
       }
@@ -380,6 +391,17 @@ export class Game {
     this.snapshot();
     this.s.step = this.firstPlayerFirstTurn() && (this.s.strict || this.s.solo) ? "end" : "performance";
     if (this.s.step === "end") this._advance();
+    else {
+      // 宝鐘マリン：コラボホロメンがいれば、このターンにBloomしたセンターの〈宝鐘マリン〉を手札の青ホロメンでもう1回Bloomできる
+      const pi = this.s.active, P = this.P(pi);
+      this.stageRe(pi, /^自分のパフォーマンスステップが開始する時、自分のコラボホロメンがいるなら、自分のこのターンにBloomしたセンターの〈([^〉]+)〉を、自分の手札の(白|緑|赤|青|紫|黄)ホロメンを使ってもう1回Bloomできる/, m => {
+        if (P.collab && P.center && P.center.bloomed === this.s.turn && this.hasName(this.top(P.center), m[1])) {
+          P.rebloom = { turn: this.s.turn, hid: P.center.hid, color: { 白: "white", 緑: "green", 赤: "red", 青: "blue", 紫: "purple", 黄: "yellow" }[m[2]] };
+          this.log("stage", P.name, this.stageSkill(pi).name, "rebloom");
+        }
+        return true;
+      });
+    }
     return this.ok();
   }
   endTurn() {
@@ -428,6 +450,10 @@ export class Game {
         if (!keep) { let k = 0; for (; k < +m[1] && p.life.length; k++) p.cheerDeck.push(p.life.shift()); if (k) { p.lifeLost = (p.lifeLost || 0) + k; done(`life-${k}`); } }
       }
     }
+    // 熱千めら：選ぶ処理（手札をアーカイブ）があるので、画面側で効果として処理する
+    if (trigger === "collab" && (m = txt.match(/^自分のホロメンがコラボした時、自分のセンターが〈([^〉]+)〉なら、(自分のデッキを\d+枚引き、手札\d+枚をアーカイブする。)/))) {
+      if (p.center && this.hasName(this.top(p.center), m[1])) { done("effect"); (this.s.fxQueue = this.s.fxQueue || []).push({ p: pi, label: sk.name, text: m[2] }); }
+    }
     if (trigger === "collab" && (m = txt.match(/^自分のホロメンがコラボした時、自分のセンターが〈([^〉]+)〉なら、自分のエールデッキの上から(\d+)枚を自分のコラボホロメンに送る/))) {
       if (p.center && p.collab && this.hasName(this.top(p.center), m[1])) {
         let k = 0; for (; k < +m[2] && p.cheerDeck.length; k++) p.collab.cheers.push(p.cheerDeck.shift());
@@ -449,6 +475,44 @@ export class Game {
       }
     }
     this._checkWin();
+  }
+  /** 推しステージスキルの文が re に合い、check(m) が真なら true */
+  stageRe(pi, re, check = () => true) {
+    const sk = this.stageSkill(pi); if (!sk) return false;
+    const m = String(sk.text || "").normalize("NFKC").match(re);
+    return !!m && !!check(m);
+  }
+  /** アーツに必要なエール（推しステージスキルで減ることがある：大空スバル） */
+  artsCost(pi, h, a) {
+    let cost = (a.cost || []).slice();
+    const sk = this.stageSkill(pi);
+    const m = sk && String(sk.text || "").normalize("NFKC").match(/^自分の〈([^〉]+)〉全員のアーツに必要な(白|緑|赤|青|紫|黄|◇)-(\d+)/);
+    if (m && this.hasName(this.top(h), m[1])) {
+      const col = { 白: "white", 緑: "green", 赤: "red", 青: "blue", 紫: "purple", 黄: "yellow", "◇": "any" }[m[2]];
+      for (let k = 0; k < +m[3]; k++) { const i = cost.indexOf(col); if (i >= 0) cost.splice(i, 1); }
+    }
+    return cost;
+  }
+  /** 推しの能力（推しスキル・指定の色の〈名前〉の能力）で、デッキの上から公開する枚数の増え方（博衣こより） */
+  stageLookBonus(pi, src) {
+    const sk = this.stageSkill(pi); if (!sk) return 0;
+    const m = String(sk.text || "").normalize("NFKC").match(/^自分のステージの〈([^〉]+)〉1枚につき、自分の推しスキルと自分の(白|緑|赤|青|紫|黄)の〈([^〉]+)〉の能力で、デッキの上から公開する枚数\+(\d+)/);
+    if (!m) return 0;
+    const col = { 白: "white", 緑: "green", 赤: "red", 青: "blue", 紫: "purple", 黄: "yellow" }[m[2]];
+    const ok = src && (src.oshi || (src.def && (src.def.color || []).includes(col) && this.hasName(src.def, m[3])));
+    if (!ok) return 0;
+    let n = 0;
+    for (const h of this.allH(pi)) for (const id of [...h.cards, ...h.support]) if (this.def(id).name === m[1]) n++;
+    return n * +m[4];
+  }
+
+  /** 獅白ぼたん：このターンに N 回目のアーツを使う時、そのアーツ+ */
+  stageArtsCount(pi, h) {
+    const sk = this.stageSkill(pi); if (!sk) return 0;
+    const m = String(sk.text || "").normalize("NFKC").match(/自分の〈([^〉]+)〉がこのターンに(\d+)回目のアーツを使う時、そのアーツ\+(\d+)/);
+    if (!m || !this.hasName(this.top(h), m[1])) return 0;
+    const P = this.P(pi), used = P.nameArtsTurn === this.s.turn ? P.nameArts : 0;
+    return used + 1 === +m[2] ? +m[3] : 0;
   }
   /** 推しステージスキルによる、ホロメンのアーツ+（常に働くもの） */
   stageArts(pi, h) {
@@ -495,9 +559,13 @@ export class Game {
     const d = this.def(id), cur = this.top(f.h);
     if (d.type !== "holomem") return this.err("e_target");
     if (!this.s.strict) return this.ok();
-    const e = this._mainCheck(L.pi); if (e) return this.err(e);
-    if (this.isFirstTurnOf(L.pi)) return this.err("e_first");
-    if (f.h.entered === this.s.turn || f.h.bloomed === this.s.turn) return this.err("e_bloom");
+    const P = this.P(L.pi), rb = P.rebloom;
+    const reb = rb && rb.turn === this.s.turn && rb.hid === hid && this.s.step === "performance" && !this.s.pending.length && L.pi === this.s.active && (d.color || []).includes(rb.color);
+    if (!reb) {
+      const e = this._mainCheck(L.pi); if (e) return this.err(e);
+      if (this.isFirstTurnOf(L.pi)) return this.err("e_first");
+      if (f.h.entered === this.s.turn || f.h.bloomed === this.s.turn) return this.err("e_bloom");
+    }
     const a = LEVEL[cur.bloom], b = LEVEL[d.bloom];
     if (a === undefined || b === undefined || b === 0) return this.err("e_bloom");
     if (!(b === a + 1 || (b === a && a >= 1))) return this.err("e_bloom");
@@ -592,7 +660,7 @@ export class Game {
       return { i, name: a.name, dmg: a.dmg, plus: a.plus, cost: a.cost, ok: r.ok, err: r.err };
     });
   }
-  canArts(hid, i, targetHid) {
+  canArts(hid, i, targetHid, opt = {}) {
     const f = this.findH(hid); if (!f) return this.err("e_target");
     const a = (this.top(f.h).arts || [])[i]; if (!a) return this.err("e_target");
     if (targetHid) {
@@ -603,8 +671,14 @@ export class Game {
     if (this.s.pending.length || f.pi !== this.s.active || this.s.step !== "performance") return this.err("e_phase");
     if (f.pos === "back") return this.err("e_target");
     if (f.h.rest) return this.err("e_rest");
-    if (f.h.arts === this.s.turn) return this.err("e_used");
-    if (!this.payable(f.h.cheers, a.cost)) return this.err("e_cheerCost");
+    if (f.h.arts === this.s.turn) {
+      // 常闇トワ：センターの〈常闇トワ〉は、アーツの後に、異なるアーツ名のアーツをもう1回使える
+      const again = f.pos === "center" && (f.h.artsNames || []).length === 1 && !f.h.artsNames.includes(a.name) && f.h.artsNamesTurn === this.s.turn
+        && this.stageRe(f.pi, /^自分のセンターの〈([^〉]+)〉は、アーツを使った後、そのホロメンが持つ異なるアーツ名のアーツをもう1回使える/, m => this.hasName(this.top(f.h), m[1]));
+      if (!again) return this.err("e_used");
+    }
+    // アーツを使うと決めた時点で必要なエールを確かめる（その後の効果のコストでエールが減っても、そのアーツは使える）
+    if (!opt.declared && !this.payable(f.h.cheers, this.artsCost(f.pi, f.h, a))) return this.err("e_cheerCost");
     return this.ok();
   }
   artsDamage(hid, i, targetHid, bonus = 0) {
@@ -613,7 +687,7 @@ export class Game {
     let dmg = a.dmg || 0, tk = 0;
     const tcol = g ? (this.top(g.h).color || []) : [];
     for (const x of a.tokkou || []) if (tcol.includes(x.color)) tk += x.val;
-    const mod = this.s.mods.filter(m => m.turn === this.s.turn && (m.hid === hid)).reduce((s, m) => s + m.val, 0) + this.passive(f.h).arts + this.stageArts(f.pi, f.h);
+    const mod = this.s.mods.filter(m => m.turn === this.s.turn && (m.hid === hid)).reduce((s, m) => s + m.val, 0) + this.passive(f.h).arts + this.stageArts(f.pi, f.h) + this.stageArtsCount(f.pi, f.h);
     return { base: dmg, tokkou: tk, mod, bonus, total: Math.max(0, dmg + tk + mod + bonus) };
   }
 
@@ -631,6 +705,8 @@ export class Game {
     this.snapshot();
     const f = this.findH(hid); this._detach(id);
     const from = this.top(f.h).name;
+    const P0 = this.P(f.pi);
+    if (P0.rebloom && P0.rebloom.turn === this.s.turn && this.s.step === "performance") P0.rebloom = null;   // マリンのもう1回は1度だけ
     f.h.cards.push(id); f.h.bloomed = this.s.turn;
     const d = this.def(id);
     this.log("bloom", this.P(f.pi).name, from, d.name, d.bloom);
@@ -683,31 +759,47 @@ export class Game {
     const r = this.canOshi(pi, kind, x); if (!r.ok) return r;
     this.snapshot();
     const p = this.P(pi);
-    for (let i = 0; i < r.cost; i++) p.archive.push(p.holopower.shift());   // 新しく置かれたもの（先頭）から
+    const paid = [];
+    for (let i = 0; i < r.cost && p.holopower.length; i++) { const id = p.holopower.shift(); p.archive.push(id); paid.push(id); }   // 新しく置かれたもの（先頭）から
     if (kind === "sp") p.spUsed = true; else p.oshiTurn = this.s.turn;
     this.log("oshi", p.name, r.sk.name, r.cost);
-    return this.ok({ text: r.sk.text, name: r.sk.name });
+    return this.ok({ text: r.sk.text, name: r.sk.name, paid });
   }
 
   // ------------------------------------------------------------ パフォーマンス
-  arts(hid, i, targetHid, bonus = 0) {
-    const r = this.canArts(hid, i, targetHid); if (!r.ok) return r;
+  arts(hid, i, targetHid, bonus = 0, opt = {}) {
+    const r = this.canArts(hid, i, targetHid, opt); if (!r.ok) return r;
     const g = this.findH(targetHid);
     if (!g && !this.s.solo) return this.err("e_target");
     this.snapshot();
     const f = this.findH(hid);
     if (!g) {   // 一人回し：相手がいないので数値だけ記録
       const dm = this.artsDamage(hid, i, null, bonus);
-      f.h.arts = this.s.turn;
+      this._artsUsed(f, i);
       this.log("arts", this.P(f.pi).name, this.top(f.h).name, this.top(f.h).arts[i].name, "-", dm.total, 0);
       return this.ok({ dmg: dm, down: false, text: this.top(f.h).arts[i].text });
     }
     const dm = this.artsDamage(hid, i, targetHid, bonus);
-    f.h.arts = this.s.turn;
+    this._artsUsed(f, i);
     const a = this.top(f.h).arts[i];
     this.log("arts", this.P(f.pi).name, this.top(f.h).name, a.name, this.top(g.h).name, dm.total, dm.tokkou);
     const down = this._damage(g.h, dm.total, { byArts: true });
     return this.ok({ dmg: dm, down, text: a.text });
+  }
+  /** アーツを使った記録（トワのもう1回・ぼたんの回数） */
+  _artsUsed(f, i) {
+    const a = this.top(f.h).arts[i], P = this.P(f.pi), t = this.s.turn;
+    if (f.h.artsNamesTurn !== t) { f.h.artsNamesTurn = t; f.h.artsNames = []; }
+    f.h.artsNames.push(a.name);
+    f.h.arts = t;
+    // 獅白ぼたん：このターンの〈獅白ぼたん〉のアーツの回数
+    this.stageRe(f.pi, /^自分の〈([^〉]+)〉がこのターンに(\d+)回目のアーツを使った時、自分のデッキを(\d+)枚引く/, m => {
+      if (!this.hasName(this.top(f.h), m[1])) return false;
+      if (P.nameArtsTurn !== t) { P.nameArtsTurn = t; P.nameArts = 0; }
+      P.nameArts++;
+      if (P.nameArts === +m[2]) { this._draw(f.pi, +m[3]); this.log("stage", P.name, this.stageSkill(f.pi).name, `draw${m[3]}`); }
+      return true;
+    });
   }
   _damage(h, n, opt = {}) {
     h.dmg = Math.max(0, h.dmg + n);

@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 """ホロカ シミュレーター用：公式カードリストから全カードの詳細データを取得して JSON にする
 
-  python fetch_cards.py              # 新しい弾と発売120日以内の弾だけ取り直す（他は保存済みを使う）
-  python fetch_cards.py --all        # 全部の弾を取り直す
-  python fetch_cards.py --edition ja # 日本語版だけ
+  python fetch_cards.py --mode daily   # 毎日：変化がありそうな弾だけ、少ない通信で確かめる（既定）
+  python fetch_cards.py --mode weekly  # 毎週：新しい弾と発売120日以内の弾を取り直す
+  python fetch_cards.py --all          # 全部の弾を取り直す（--mode full と同じ）
+  python fetch_cards.py --edition ja   # 日本語版だけ
+
+通信量を減らす工夫
+  ・gzip 圧縮で受け取る（HTMLは1/5ほどになる）
+  ・毎日の確認では、予約中・発売前後（45日以内）・新しく増えた弾だけを見る
+  ・弾ごとに「保存済みの最後のページ」と「その次のページ」の2ページだけ読み、
+    変わっていなければ残りのページは読まない（変わっていたら、その弾だけ全ページ取り直す）
+  ・内容が変わらなければファイルを書き換えない（コミット・公開もしない）
 
 出力（リポジトリ直下からの相対）
   data/<版>/cards.json   … アプリが読むファイル（カード・版（イラスト違い）・収録弾）
@@ -13,6 +21,7 @@
 """
 import argparse
 import datetime
+import gzip
 import html
 import json
 import os
@@ -38,12 +47,21 @@ CODE_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 
 
 # ================================================================ 通信
+STATS = {"requests": 0, "bytes": 0, "raw": 0}
+
+
 def fetch(url, retries=3, allow_404=False):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "ja,en"})
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "ja,en", "Accept-Encoding": "gzip"})
     for i in range(retries):
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
-                return r.read().decode("utf-8", errors="replace")
+                body = r.read()
+                STATS["requests"] += 1
+                STATS["bytes"] += len(body)
+                if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+                    body = gzip.decompress(body)
+                STATS["raw"] += len(body)
+                return body.decode("utf-8", errors="replace")
         except urllib.error.HTTPError as e:
             if e.code == 404 and allow_404:
                 return ""
@@ -457,13 +475,37 @@ def read_json(path):
         return None
 
 
+PER_PAGE = 15
+
+
+def page_url(ed, code, page):
+    return (f"{SITES[ed]}/cardlist/cardsearch_ex?keyword=&expansion_name={urllib.parse.quote(code)}"
+            f"&view=text&page={page}")
+
+
+def set_unchanged(ed, code, old):
+    """保存済みの弾が変わっていないかを、2ページだけ読んで確かめる。
+    最後のページの中身が同じで、その次のページに新しいカードが無ければ「変わっていない」。
+    途中にカードが増えると最後のページの中身がずれるので、それも見つけられる。"""
+    items = (old or {}).get("items") or []
+    if not items:
+        return False
+    last = (len(items) - 1) // PER_PAGE + 1
+    want = [{"card": it["card"], "print": it["print"]} for it in items[(last - 1) * PER_PAGE:]]
+    got = [{"card": c, "print": p} for c, p in parse_search_page(fetch(page_url(ed, code, last), allow_404=True), SITES[ed])]
+    if json.dumps(got, ensure_ascii=False, sort_keys=True) != json.dumps(want, ensure_ascii=False, sort_keys=True):   # 並び・テキストの変更も見つける
+        return False
+    time.sleep(WAIT_SEC)
+    nxt = [p["img"] for _, p in parse_search_page(fetch(page_url(ed, code, last + 1), allow_404=True), SITES[ed])]
+    known = {it["print"]["img"] for it in items}
+    return all(x in known for x in nxt)     # 空、または同じページが返る＝続きは無い
+
+
 def fetch_set(ed, code):
     base = SITES[ed]
     items, seen = [], set()
     for page in range(1, MAX_PAGES + 1):
-        url = (f"{base}/cardlist/cardsearch_ex?keyword=&expansion_name={urllib.parse.quote(code)}"
-               f"&view=text&page={page}")
-        got = parse_search_page(fetch(url, allow_404=True), base)
+        got = parse_search_page(fetch(page_url(ed, code, page), allow_404=True), base)
         new = [(c, p) for c, p in got if p["img"] not in seen]
         if not new:          # 最終ページを超えると空（英語版は404）か、同じページが返る
             break
@@ -475,34 +517,56 @@ def fetch_set(ed, code):
     return items
 
 
-def build_edition(ed, full=False, recent_days=120, only=None):
+def days_since(date_str, today):
+    """発売日からの日数（発売前は負の数、日付が無い・読めないときは None）"""
+    try:
+        return (today - datetime.date.fromisoformat(date_str)).days
+    except (TypeError, ValueError):
+        return None
+
+
+def build_edition(ed, mode="daily", only=None):
+    """mode: daily（少ない通信で確認）/ weekly（発売120日以内を取り直す）/ full（全部）。変わったら True を返す"""
     out_dir = ROOT / "data" / ed
     base = SITES[ed]
     products = parse_products(fetch(f"{base}/cardlist/"))
     if not products:
         raise RuntimeError(f"[{ed}] 弾の一覧を読めませんでした（公式サイトの構造が変わった可能性）")
     today = datetime.date.today()
+    checked = refetched = 0
     for p in products:
         if only and p["code"] not in only:
             continue
         path = out_dir / "sets" / f"{p['code']}.json"
         old = read_json(path)
-        recent = False
-        if p["date"]:
-            try:
-                recent = (today - datetime.date.fromisoformat(p["date"])).days <= recent_days
-            except ValueError:
-                recent = True
-        if old and old.get("v") == DATA_VERSION and not full and not recent:
+        have = bool(old and old.get("v") == DATA_VERSION)
+        age = days_since(p["date"], today)
+        if mode == "full" or only or not have:
+            action = "fetch"
+        elif mode == "weekly":
+            action = "fetch" if age is None or age <= 120 else "skip"
+        else:   # daily：予約中（日付なし・発売前）と発売45日以内だけ、2ページで確かめる
+            action = "check" if age is None or age <= 45 else "skip"
+        if action == "skip":
             continue
         try:
+            if action == "check":
+                checked += 1
+                if set_unchanged(ed, p["code"], old):
+                    print(f"[{ed}] {p['code']}：変化なし（2ページだけ確認）")
+                    time.sleep(WAIT_SEC)
+                    continue
+                print(f"[{ed}] {p['code']}：変化あり → 取り直します")
+            refetched += 1
             items = fetch_set(ed, p["code"])
         except Exception as e:  # 1弾の失敗で全体を止めない
             print(f"[{ed}] {p['code']} の取得に失敗：{e}", file=sys.stderr)
             continue
-        if items or not old:
+        old_items = (old or {}).get("items")
+        if (items or not old) and items != old_items:
             write_json(path, {"v": DATA_VERSION, "code": p["code"], "fetched_at": now_str(), "items": items})
-    merge_edition(ed, products)
+    print(f"[{ed}] 確認{checked}弾・取り直し{refetched}弾")
+    return merge_edition(ed, products)
 
 
 def merge_edition(ed, products):
@@ -529,29 +593,44 @@ def merge_edition(ed, products):
     for c in cards.values():
         c.pop("products", None)   # 収録商品名は長いので持たない（sets で分かる）
     order.sort(key=lambda n: (re.sub(r"-\d+$", "", n), int(re.search(r"(\d+)$", n).group(1)) if re.search(r"\d+$", n) else 0))
-    write_json(out_dir / "cards.json", {
+    new = {
         "v": DATA_VERSION, "edition": ed, "site": SITES[ed], "generated_at": now_str(),
         "products": products,
         "cards": [cards[n] for n in order],
         "prints": list(prints.values()),
-    })
-    print(f"[{ed}] cards.json：カード{len(cards)}種・版{len(prints)}枚・弾{len(products)}")
+    }
+    # 中身（作成日時以外）が同じなら書き換えない：コミットも公開も起きない
+    old = read_json(out_dir / "cards.json")
+    strip = lambda d: {k: v for k, v in (d or {}).items() if k != "generated_at"}
+    if old and strip(old) == strip(new):
+        print(f"[{ed}] cards.json：変更なし（カード{len(cards)}種）")
+        return False
+    write_json(out_dir / "cards.json", new)
+    print(f"[{ed}] cards.json：更新（カード{len(cards)}種・版{len(prints)}枚・弾{len(products)}）")
+    return True
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--all", action="store_true", help="全部の弾を取り直す")
+    ap.add_argument("--all", action="store_true", help="全部の弾を取り直す（--mode full と同じ）")
+    ap.add_argument("--mode", choices=["daily", "weekly", "full"], default="daily", help="確認の深さ（既定：daily）")
     ap.add_argument("--edition", choices=["ja", "en", "both"], default="both")
     ap.add_argument("--only", nargs="*", help="指定した弾コードだけ取り直す（例：hSD01 hBP01）")
     args = ap.parse_args()
+    mode = "full" if args.all else args.mode
     eds = ["ja", "en"] if args.edition == "both" else [args.edition]
-    failed = []
+    failed, changed = [], False
     for ed in eds:
         try:
-            build_edition(ed, full=args.all, only=set(args.only) if args.only else None)
+            changed |= bool(build_edition(ed, mode=mode, only=set(args.only) if args.only else None))
         except Exception as e:
             print(f"[{ed}] 失敗：{e}", file=sys.stderr)
             failed.append(ed)
+    print(f"通信：{STATS['requests']}回・受信{STATS['bytes'] / 1024:.0f}KB（展開後{STATS['raw'] / 1024:.0f}KB）・{'変更あり' if changed else '変更なし'}")
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write(f"changed={'true' if changed else 'false'}\n")
     if failed and len(failed) == len(eds):
         sys.exit(1)
 
