@@ -339,6 +339,20 @@ export class DeckView {
   renderGuide() {
     const g = this.el.querySelector("#dguide"); if (!g) return;
     const d = this.app.deck, nm = count(d.main), nc = count(d.cheer);
+    // 空のデッキ：作り方を選ぶ（新しく作る／デッキログからコピー）
+    if (!d.id && !d.oshi && !nm && !nc && !this.startedNew) {
+      g.innerHTML = `<div class="dstart"><b>${esc(t("ds_title"))}</b>
+        <div class="dsbtns">
+          <button type="button" id="gNew"><span class="dsi">＋</span><span><b>${esc(t("ds_new"))}</b><small>${esc(t("ds_newSub"))}</small></span></button>
+          <button type="button" id="gDL"><span class="dsi">📋</span><span><b>${esc(t("ds_dl"))}</b><small>${esc(t("ds_dlSub"))}</small></span></button>
+        </div>
+        <button type="button" class="linkb" id="gAuto">${esc(t("ds_auto"))}</button></div>`;
+      g.querySelector("#gNew").addEventListener("click", () => { this.startedNew = true; this.f.kind = "oshi"; this.renderSegs(); this.renderGrid(); });
+      g.querySelector("#gDL").addEventListener("click", () => this.decklogDialog());
+      g.querySelector("#gAuto").addEventListener("click", () => { const b = this.el.querySelector("#dauto"); if (b) b.click(); });
+      const oc = this.el.querySelector("#docwrap"); if (oc) oc.hidden = true;
+      return;
+    }
     const step = (ok, label, btn) => `<span class="step${ok ? " done" : ""}">${ok ? "✓" : "・"} ${esc(label)}${btn || ""}</span>`;
     g.innerHTML = `<div class="guide">
       ${step(!!d.oshi, t("st_oshi"), d.oshi ? "" : ` <button class="small" id="gOshi">${esc(t("showOshi"))}</button>`)}
@@ -554,7 +568,11 @@ export class DeckView {
         this.changed();
       });
     });
-    on("sNew", () => { if (dirty && (count(d.main) || d.oshi) && !confirm(t("confirmDiscard"))) return; this.app.setDeck(emptyDeck()); this.f.kind = "oshi"; this.render(); });
+    on("sNew", () => {
+      if (dirty && (count(d.main) || d.oshi) && !confirm(t("confirmDiscard"))) return;
+      this.startedNew = false; this.app.setDeck(emptyDeck()); this.f.kind = "oshi"; this.togglePane(false); this.render();
+      const gd = this.el.querySelector("#dguide"); if (gd && gd.scrollIntoView) gd.scrollIntoView({ block: "nearest" });
+    });
     on("sExport", () => {
       const list = savedDecks();
       download(`holoca-decks-${today()}.json`, JSON.stringify({ app: "holoca-sim", v: 1, exported: new Date().toISOString(), decks: list }, null, 1));
@@ -624,25 +642,56 @@ export class DeckView {
     document.body.style.overflow = open && window.innerWidth < 700 ? "hidden" : "";
   }
 
-  /** デッキログ（ブシナビ）のデッキを取り込む：デッキログのページ上でブックマークレットを押してもらう */
+  /**
+   * デッキログ（ブシナビ）のデッキをコピーする。
+   * デッキログのデータはこのサイトから直接は読めない（ブラウザの仕組みで止められる）ため、
+   * デッキログのページで「送るボタン（ブックマーク）」を押して、このサイトへ送ってもらう。
+   */
   decklogDialog() {
     const site = location.origin + location.pathname;
     const bm = bookmarklet(site);
     const host = this.app.edition === "en" ? "https://decklog-en.bushiroad.com" : "https://decklog.bushiroad.com";
-    this.app.modal(`<h3>${esc(t("fromDecklog"))}</h3>
-      <p class="small">${esc(t("dl_why"))}</p>
-      <ol class="dlsteps">
-        <li>${esc(t("dl_step1"))}<br><a class="bml" href="${esc(bm)}" onclick="return false">${esc(t("dl_bmName"))}</a>
-          <button id="bmcopy" class="small">${esc(t("dl_copy"))}</button><br><small class="muted">${esc(t("dl_mobile"))}</small></li>
-        <li>${esc(t("dl_step2"))}<br><input id="dlcode" placeholder="${esc(t("dl_code"))}" size="12"> <button id="dlopen" class="small">${esc(t("dl_open"))}</button></li>
-        <li>${esc(t("dl_step3"))}</li>
-      </ol>`, body => {
+    let ready = false; try { ready = localStorage.getItem("hs.dl.ready") === "1"; } catch {}
+    const ua = navigator.userAgent;
+    const dev = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios" : /Android/.test(ua) ? "android" : "pc";
+    const how = k => `<ol class="dlhow">${t("dl_how_" + k).map(x => `<li>${esc(x)}</li>`).join("")}</ol>`;
+    this.app.modal(`<h3>📋 ${esc(t("ds_dl"))}</h3>
+      <details class="dlprep"${ready ? "" : " open"}><summary><b>${ready ? "✓ " : "① "}${esc(t("dl_prepTitle"))}</b> <small class="muted">${esc(t(ready ? "dl_prepDone" : "dl_prepOnce"))}</small></summary>
+        <p class="small">${esc(t("dl_why"))}</p>
+        <div class="pktabs dltabs">${["pc", "ios", "android"].map(k => `<button type="button" data-k="${k}"${k === dev ? ' class="on"' : ""}>${esc(t("dl_dev_" + k))}</button>`).join("")}</div>
+        ${["pc", "ios", "android"].map(k => `<div class="dlpanel" data-k="${k}"${k === dev ? "" : " hidden"}>${how(k)}</div>`).join("")}
+        <p class="dlbm"><a class="bml" href="${esc(bm)}" onclick="return false"${dev === "pc" ? "" : ' style="display:none"'}>${esc(t("dl_bmName"))}</a>
+          <button type="button" id="bmcopy">📋 ${esc(t("dl_copy"))}</button></p>
+        <p><button type="button" id="dlready" class="ghostb">✓ ${esc(t("dl_readyBtn"))}</button></p>
+      </details>
+      <div class="dlgo">
+        <b>${ready ? "" : "② "}${esc(t("dl_step2"))}</b>
+        <div class="currow"><input id="dlcode" placeholder="${esc(t("dl_code"))}" inputmode="url" enterkeyhint="go"><button type="button" id="dlopen">${esc(t("dl_open"))} ↗</button></div>
+        <p class="small muted">${esc(t("dl_codeHint"))}</p>
+        <b>${ready ? "" : "③ "}${esc(t("dl_step3t"))}</b>
+        <p class="small">${esc(t(dev === "pc" ? "dl_step3_pc" : "dl_step3_mobile"))}</p>
+      </div>`, body => {
+      body.querySelectorAll(".dltabs button").forEach(btn => btn.addEventListener("click", () => {
+        body.querySelectorAll(".dltabs button").forEach(x => x.classList.toggle("on", x === btn));
+        body.querySelectorAll(".dlpanel").forEach(p => { p.hidden = p.dataset.k !== btn.dataset.k; });
+        body.querySelector(".bml").style.display = btn.dataset.k === "pc" ? "" : "none";   // ドラッグして使うボタンはパソコンだけ
+      }));
       body.querySelector("#bmcopy").addEventListener("click", () => {
-        (navigator.clipboard ? navigator.clipboard.writeText(bm) : Promise.reject()).then(() => this.app.toast(t("copied")), () => this.app.modal(`<textarea class="code tall" readonly>${esc(bm)}</textarea>`));
+        (navigator.clipboard ? navigator.clipboard.writeText(bm) : Promise.reject()).then(() => this.app.toast(t("dl_copied")), () => {
+          const ta = document.createElement("textarea"); ta.className = "code"; ta.readOnly = true; ta.value = bm;
+          body.querySelector(".dlbm").after(ta); ta.select();
+        });
+      });
+      body.querySelector("#dlready").addEventListener("click", () => {
+        try { localStorage.setItem("hs.dl.ready", "1"); } catch {}
+        body.querySelector(".dlprep").open = false;
+        body.querySelector(".dlprep summary b").textContent = "✓ " + t("dl_prepTitle");
+        body.querySelector("#dlcode").focus();
       });
       const open = () => {
-        const code = body.querySelector("#dlcode").value.trim().replace(/^.*\/view\//, "").replace(/[^A-Za-z0-9]/g, "");
-        if (!code) return;
+        const raw = body.querySelector("#dlcode").value.trim();
+        const code = raw.replace(/^.*\/view\//, "").replace(/[?#].*$/, "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+        if (!code) { this.app.toast(t("dl_needCode")); return; }
         window.open(`${host}/view/${encodeURIComponent(code)}`, "_blank", "noopener");
       };
       body.querySelector("#dlopen").addEventListener("click", open);
