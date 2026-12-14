@@ -721,3 +721,9 @@ details.saved .sumcur { overflow: hidden; text-overflow: ellipsis; white-space: 
 .menu button.mman { color: var(--muted); }
 .dsbtns.col { grid-template-columns: 1fr; }
 .dsbtns .cont .dsi { background: #8a93a6; }
+.moreb { margin: 10px auto; padding: 10px 18px; border-radius: 99px; background: var(--pane) !important; color: var(--accent) !important; border: 1px solid var(--accent) !important; font-weight: 700; }
+
+/* ---- スマホ：連続タップで画面が拡大されないようにする（2本指での拡大はそのまま使える） ---- */
+html, body { touch-action: manipulation; }
+button, a, select, label, summary, .tile, .tile *, .tbar, .seg, .hc, .hm, .zone, .oshi, .fxc, .sv, .menu * { touch-action: manipulation; }
+.tile, .tbar, .tbar button, .seg, .hc, .hm, .zone, .fxc { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
