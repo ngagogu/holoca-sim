@@ -16,7 +16,7 @@ export const App = {
   db: null,
   deck: emptyDeck(),
   views: {},
-  tab: "pack",
+  tab: "battle",
   lastPlay: "battle",
   showCard(no) {
     if (!this.db) return;
@@ -64,7 +64,7 @@ export const App = {
 function applyTexts() {
   document.documentElement.lang = lang();
   $("appTitle").textContent = t("appTitle");
-  for (const id of ["tabPack", "tabProb", "tabPlay"]) $(id).innerHTML = `<span class="tl">${esc(t(id))}</span><span class="ts">${esc(t(id + "S"))}</span>`;
+  for (const id of ["tabPlay", "tabPack", "tabProb"]) $(id).innerHTML = `<span class="tl">${esc(t(id))}</span><span class="ts">${esc(t(id + "S"))}</span>`;
   for (const id of ["subBattle", "subSolo", "subDeck"]) $(id).textContent = t(id);
   $("edLbl").textContent = t("edition") + " ";
   $("edition").options[0].textContent = t("edJa");
@@ -129,7 +129,7 @@ function init() {
   loadEdition(ed === "en" ? "en" : "ja").then(() => {
     if (tabQ && (App.views[tabQ] || tabQ === "play")) App.goto(tabQ);
     else if (m) App.goto("deck");
-    else App.goto("pack");
+    else App.goto("battle");
     if (m) {   // 読み込んだら URL からデッキを外す（再読み込みで作業中のデッキを上書きしないため）
       try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&]ed=(ja|en)/, "").replace(/^&/, "?")); } catch {}
       if (App.db) { App.views.deck.changed(); App.toast(t("fromHash"), 5000); }

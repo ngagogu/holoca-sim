@@ -12,9 +12,9 @@
 <header class="top">
   <h1 id="appTitle">ホロカ シミュレーター</h1>
   <nav id="tabs" class="tabs">
-    <button data-tab="pack" class="on" id="tabPack"></button>
+    <button data-tab="play" class="on" id="tabPlay"></button>
+    <button data-tab="pack" id="tabPack"></button>
     <button data-tab="prob" id="tabProb"></button>
-    <button data-tab="play" id="tabPlay"></button>
   </nav>
   <div class="hdr-r">
     <label><span id="edLbl"></span>
@@ -26,16 +26,16 @@
 </header>
 <main>
   <div id="status" class="status"></div>
-  <nav id="subtabs" class="subtabs" hidden>
+  <nav id="subtabs" class="subtabs">
     <button data-tab="battle" id="subBattle"></button>
     <button data-tab="solo" id="subSolo"></button>
     <button data-tab="deck" id="subDeck"></button>
   </nav>
-  <section id="view-pack" class="view"></section>
+  <section id="view-pack" class="view" hidden></section>
   <section id="view-deck" class="view" hidden></section>
   <section id="view-prob" class="view" hidden></section>
   <section id="view-solo" class="view" hidden></section>
-  <section id="view-battle" class="view" hidden></section>
+  <section id="view-battle" class="view"></section>
 </main>
 <footer class="foot"><a href="#" id="bugLink"></a><br><span id="foot"></span> <span id="dataAt"></span></footer>
 <dialog id="modal"><div id="modalBody"></div><form method="dialog"><button id="modalClose" class="small"></button></form></dialog>
