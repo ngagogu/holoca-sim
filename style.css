@@ -639,3 +639,83 @@ details.saved .sumcur { overflow: hidden; text-overflow: ellipsis; white-space: 
 .dlgo .currow { margin: 6px 0 2px; }
 .dlgo .currow input { flex: 1; min-width: 0; }
 .dlgo .currow button { flex: none; white-space: nowrap; }
+/* 先攻・後攻の表示 */
+.fstb { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 99px; font-size: 10px; font-weight: 700; line-height: 1.6; background: rgba(127,127,127,.25); color: var(--fg); vertical-align: middle; }
+.fstb.first { background: #f59e0b; color: #fff; }
+.mullinfo { font-size: 12px; margin-bottom: 4px; }
+/* ---- 置き場所の表記 ---- */
+.board .mat .cell > .slbl { top: 2px; left: 50%; transform: translateX(-50%); padding: 0 7px; border-radius: 99px; font-size: 10px; font-weight: 700; line-height: 1.5; color: #fff; background: #8a93a6; z-index: 2; }
+.board .mat .c-center > .slbl { background: #f08c00; }
+.board .mat .c-collab > .slbl { background: #12a5a5; }
+.board .mat .c-back > .slbl { background: #5b6b8a; }
+.board .mat .c-oshi > .slbl { background: #9b5de5; }
+.board .mat .c-center { border-color: #f08c0088; }
+.board .mat .c-collab { border-color: #12a5a588; }
+.board .mat .cell .emptyslot { color: var(--muted); font-size: 11px; opacity: .7; text-align: center; padding: 0 2px; }
+.board .mat .cell.empty .backrow:empty { display: none; }
+.board .mat .ghost { position: relative; width: var(--fw, 70px); max-width: 100%; opacity: .65; }
+.board .mat .c-back .ghost { width: var(--bw, 50px); }
+.board .mat .ghost .cimg { width: 100%; outline: 2px dashed var(--accent); border-radius: 5px; }
+.board .mat .ghost .gtag { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; }
+.hc { position: relative; }
+.hc.selc .cimg { outline: 3px solid #f08c00; }
+.hc.sel .cimg { outline: 3px solid #5b6b8a; }
+.hc.selc::after { content: none; }
+.hc .htag { position: absolute; left: 50%; top: 2px; transform: translateX(-50%); padding: 0 6px; border-radius: 99px; color: #fff; font-size: 10px; font-weight: 700; white-space: nowrap; z-index: 2; }
+.hc .htag.c { background: #f08c00; } .hc .htag.b { background: #5b6b8a; }
+.setupsteps { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; font-size: 12px; }
+.setupsteps span { opacity: .6; } .setupsteps span.now { opacity: 1; font-weight: 600; } .setupsteps span.done { opacity: .9; color: var(--ok); }
+.setupsteps .tc, .setupsteps .tb { padding: 0 6px; border-radius: 99px; color: #fff; font-size: 11px; }
+.setupsteps .tc { background: #f08c00; } .setupsteps .tb { background: #5b6b8a; }
+@media (max-width: 699px) { .board .mat .cell > .slbl { font-size: 9px; padding: 0 5px; } .board .mat .cell .emptyslot { font-size: 9.5px; } }
+/* ---- 案内と操作ボタン（配置を決定・選択など）は画面の下に固定 ---- */
+.banner { position: sticky; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 30; margin: 8px 0 0; background: #fff0f7; border: 1px solid rgba(255,90,165,.45); box-shadow: 0 -4px 18px rgba(0,0,0,.12); }
+@media (prefers-color-scheme: dark) { .banner { background: #3a2433; } }
+.banner:empty { display: none; }
+.banner button { min-height: 36px; }
+.banner #suOk, .banner #mN, .banner #mY, .banner #mrOk, .banner #fxdone, .banner #askok { font-weight: 700; }
+@media (max-width: 699px) {
+  .banner { bottom: calc(62px + env(safe-area-inset-bottom)); padding: 8px 10px; font-size: 13px; max-height: 45vh; overflow: auto; }
+  .banner #suOk, .banner #mrOk, .banner #fxdone { width: 100%; }
+}
+/* ---- ライフ・ホロパワー：カードを重ねた表示 ---- */
+.board .mat .zstk { justify-content: flex-start; gap: 2px; }
+.board .mat .stk { position: relative; width: calc(var(--zw) * .78); }
+.board .mat .stk .sb { position: absolute; left: 0; width: 100%; border-radius: 4px; border: 1px solid rgba(0,0,0,.25); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+/* ライフ：エール（裏）を縦に少しずつずらして重ねる */
+.board .mat .stk-life { --ch: calc(var(--zw) * .78 * 88 / 63); --step: calc(var(--ch) * .2); height: calc(var(--ch) + (var(--n) - 1) * var(--step)); }
+.board .mat .stk-life .sb { top: calc(var(--i) * var(--step)); aspect-ratio: 63/88; background: repeating-linear-gradient(45deg, #ff7fb8, #ff7fb8 4px, #ff9bc8 4px, #ff9bc8 8px); }
+/* ホロパワー：横向きのカード（裏）を重ねる */
+.board .mat .stk-holopower { --ch: calc(var(--zw) * .78 * 63 / 88); --step: 3px; height: calc(var(--ch) + (var(--n) - 1) * var(--step)); }
+.board .mat .stk-holopower .sb { top: calc(var(--i) * var(--step)); aspect-ratio: 88/63; background: repeating-linear-gradient(45deg, #2b5fb3, #2b5fb3 4px, #3a72cc 4px, #3a72cc 8px); }
+.board .mat .stk-empty { display: block; width: calc(var(--zw) * .78); aspect-ratio: 63/88; border: 1px dashed var(--line); border-radius: 4px; opacity: .6; }
+.board .mat .z-holopower .stk-empty { aspect-ratio: 88/63; }
+.board .mat .zbadge { position: absolute; right: 2px; bottom: 2px; min-width: 1.5em; padding: 0 4px; border-radius: 99px; background: rgba(20,24,34,.85); color: #fff; font-size: 12px !important; line-height: 1.5; z-index: 2; }
+.board .mat .z-life .zbadge { background: #e0367f; }
+.board .mat .z-holopower { background: rgba(127,127,127,.07); }
+/* ---- エールの色：色名つきのチップ ---- */
+.chc, .cheerpill { display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; font-weight: 800; line-height: 1; border: 1.5px solid rgba(0,0,0,.35); box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.chc { min-width: 18px; height: 17px; padding: 0 4px; font-size: 10.5px; }
+.c-white { background: #ffffff; color: #333; border-color: #8a8a8a; }
+.c-green { background: #2fa84f; color: #fff; }
+.c-red { background: #e0363c; color: #fff; }
+.c-blue { background: #2f6fe0; color: #fff; }
+.c-purple { background: #8d4fd0; color: #fff; }
+.c-yellow { background: #f5c518; color: #3a2f00; }
+.c-any { background: #9aa3ad; color: #fff; }
+.hm .cheers { gap: 2px; }
+.cheerpill { padding: 3px 10px; font-size: 14px; margin-right: 4px; }
+.cheerask { display: inline; }
+/* 案内（下に固定）は文章として流し、ボタンは右／下に */
+.banner { display: block; line-height: 1.5; }
+.banner > b:first-child { margin-right: 2px; }
+.banner button { margin: 4px 4px 0 0; }
+.hm.cand { box-shadow: 0 0 0 3px var(--accent2), 0 0 14px 2px rgba(255,90,165,.7); }
+@media (max-width: 699px) {
+  .banner { font-size: 12.5px; padding: 6px 10px; max-height: 34vh; }
+  .setupsteps { font-size: 11.5px; margin: 4px 0; }
+  .mullinfo { font-size: 11px; }
+}
+.menu .mnote { padding: 8px 12px; font-size: 12px; color: var(--muted); }
+.menu button.msmall { font-size: 12px; color: var(--muted); }
+.menu button.mman { color: var(--muted); }

@@ -41,6 +41,16 @@ const ZN = {
   en: { hand: "hand", deckTop: "deck top", deckBottom: "deck bottom", archive: "archive", holopower: "holo Power", cheerDeckTop: "cheer deck top", cheerDeckBottom: "cheer deck bottom", life: "life", center: "center", collab: "collab", back: "back", deck: "deck", cheerDeck: "cheer deck" },
 };
 
+/** 行動メニューで、最初の区切り線より後ろ（相手のカードなら全部）を「手動の操作」として印を付ける */
+function tagManual(A, mine) {
+  let after = !mine;
+  for (const a of A) {
+    if (a.sep) { after = true; continue; }
+    if (after && !a.info) a.manual = true;
+  }
+  return A;
+}
+
 export class BoardView {
   constructor(el, app, mode) {
     this.el = el; this.app = app; this.mode = mode;
@@ -121,6 +131,7 @@ export class BoardView {
     const decks = battle ? [d0, d1] : [d0];
     const names = battle ? [t("player1"), c.cpu ? t("cpu") : t("player2")] : [d0.name || t("player1")];
     this.cpu = battle && c.cpu ? 1 : null;
+    this._gid = (this._gid || 0) + 1;
     this.g = new Game(this.app.db, decks, { strict: c.strict, first: c.first === "random" ? null : +c.first, names });
     this.g.start();
     this.sel.clear(); this.setupCenter = null; this.pick = null; this.ask = null;
@@ -139,6 +150,24 @@ export class BoardView {
   hidden(pi) { const v = this.viewer(); return v !== -1 && v !== pi; }
 
   renderBoard() {
+    // 描き直しで画面が上に戻らないように、スクロール位置と高さを保つ
+    const keepY = window.scrollY, keepH = this.el.offsetHeight;
+    if (keepH) this.el.style.minHeight = keepH + "px";
+    this._renderBoard();
+    if (Math.abs(window.scrollY - keepY) > 1) window.scrollTo(0, keepY);
+    // 配置（準備）の番が来たら、一度だけ自分のステージが見える位置へ
+    const pd = this.g && this.g.s.pending[0];
+    if (pd && pd.kind === "setup" && (this.cpu === null || pd.p !== this.cpu) && this._setupScrolled !== this._gid + ":" + pd.p) {
+      this._setupScrolled = this._gid + ":" + pd.p;
+      const side = this.el.querySelector(`.pside[data-p="${pd.p}"]`);
+      if (side) { this.el.style.minHeight = ""; side.scrollIntoView({ block: "start" }); return; }
+    }
+    requestAnimationFrame(() => {
+      this.el.style.minHeight = "";
+      if (Math.abs(window.scrollY - keepY) > 1) window.scrollTo(0, Math.min(keepY, document.documentElement.scrollHeight - innerHeight));
+    });
+  }
+  _renderBoard() {
     const g = this.g, s = g.s;
     const pd = s.pending[0];
     const phase = g.phase();
@@ -156,7 +185,6 @@ export class BoardView {
         <button id="bdice" class="small">🎲 ${esc(t("a_dice"))}</button>
         <button id="brestart" class="small">${esc(t("restart"))}</button>
       </div>
-      <div id="banner" class="banner">${this.bannerHTML()}</div>
       <div class="board-wrap">
         <div class="board">
           ${top !== null ? this.sideHTML(top, true) : ""}
@@ -167,7 +195,8 @@ export class BoardView {
           <h4>${esc(t("log"))}</h4>
           <div class="log" id="blog">${s.log.slice(-200).map(e => `<div class="${e.k === "turn" ? "lt" : e.k.startsWith("m") ? "lm" : ""}">${esc(this.fmtLog(e))}</div>`).join("")}</div>
         </aside>
-      </div>`;
+      </div>
+      <div id="banner" class="banner">${this.bannerHTML()}</div>`;
     const logEl = this.el.querySelector("#blog"); logEl.scrollTop = logEl.scrollHeight;
     const q = s2 => this.el.querySelector(s2);
     q("#blogBtn").addEventListener("click", () => { this.showLog = !this.showLog; q(".side").classList.toggle("show", this.showLog); if (this.showLog) q(".side").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
@@ -192,42 +221,57 @@ export class BoardView {
     // 公式プレイマットの配置。相手側は180°回転した並び（CSS の .mat.opp）
     const g = this.g, p = g.P(pi), hide = this.hidden(pi), db = this.app.db;
     const oshi = g.def(p.oshi);
-    const zone = (z, label, n, extra = "") => `<div class="zone z-${z}" data-kind="zone" data-zone="${z}" data-p="${pi}"><span class="zl">${esc(label)}</span><b class="zn">${n}</b>${extra}</div>`;
+    // ライフ・ホロパワーは、枚数ぶんのカードを重ねて見せる（枚数の数字も出す）
+    const STACK = { life: 6, holopower: 10 };
+    const stack = (z, n) => `<div class="stk stk-${z}" style="--n:${Math.max(1, Math.min(n, STACK[z]))}">${Array.from({ length: Math.min(n, STACK[z]) }, (_, i) => `<i class="sb" style="--i:${i}"></i>`).join("")}</div>`;
+    const zone = (z, label, n, extra = "") => STACK[z]
+      ? `<div class="zone z-${z} zstk" data-kind="zone" data-zone="${z}" data-p="${pi}"><span class="zl">${esc(label)}</span>${n ? stack(z, n) : `<span class="stk-empty"></span>`}<b class="zn zbadge">${n}</b>${extra}</div>`
+      : `<div class="zone z-${z}" data-kind="zone" data-zone="${z}" data-p="${pi}"><span class="zl">${esc(label)}</span><b class="zn">${n}</b>${extra}</div>`;
     const chips = (oshi && oshi.skills || []).map(sk => {
       const used = sk.kind === "sp" ? p.spUsed : sk.kind === "oshi" ? p.oshiTurn === g.s.turn : false;
       return `<span class="skc k-${esc(sk.kind)}${used ? " used" : ""}" title="${esc(sk.name)}">${sk.kind === "sp" ? "SP" : sk.kind === "stage" ? "◆" : "★"}</span>`;
     }).join("");
     const pd = g.s.pending[0];
     const lastCheer = pd && (pd.kind === "cheer" || pd.kind === "lifeCheer") && pd.p === pi ? pd.card : null;
-    const cell = (cls, label, inner) => `<div class="cell ${cls}">${label ? `<span class="slbl">${esc(label)}</span>` : ""}${inner}</div>`;
+    const cell = (cls, label, inner, empty) => `<div class="cell ${cls}${empty ? " empty" : ""}">${label ? `<span class="slbl">${esc(label)}</span>` : ""}${inner}${empty ? `<span class="emptyslot">${esc(empty)}</span>` : ""}</div>`;
+    // 準備（配置）中は、選んだカードを置き場所に「予定」として出す
+    const setupMine = pd && pd.kind === "setup" && pd.p === pi && !hide;
+    const ghost = id => `<div class="ghost">${cardImgHTML(db, g.s.cards[id].no)}<span class="gtag">${esc(t("planned"))}</span></div>`;
+    const centerInner = p.center ? this.hHTML(p.center) : setupMine && this.setupCenter ? ghost(this.setupCenter) : "";
+    const backInner = p.back.length ? p.back.map(h => this.hHTML(h)).join("") : setupMine ? [...this.sel].map(ghost).join("") : "";
     const right = isTop
       ? zone("deck", t("z_deck"), p.deck.length) + zone("holopower", t("z_holo"), p.holopower.length)
       : zone("holopower", t("z_holo"), p.holopower.length) + zone("deck", t("z_deck"), p.deck.length);
     const mat = `<div class="mat ${isTop ? "opp" : "me"}">
       ${cell("c-life", "", zone("life", t("z_life"), p.life.length))}
       ${cell("c-cheer", "", zone("cheerDeck", t("z_cheer"), p.cheerDeck.length, lastCheer ? `<div class="newcheer">${cardImgHTML(db, g.s.cards[lastCheer].no)}</div>` : ""))}
-      ${cell("c-collab", t("collab"), p.collab ? this.hHTML(p.collab) : "")}
-      ${cell("c-center", t("center"), p.center ? this.hHTML(p.center) : "")}
+      ${cell("c-collab", t("collab"), p.collab ? this.hHTML(p.collab) : "", p.collab ? "" : t("emptyCollab"))}
+      ${cell("c-center", t("center"), centerInner, centerInner ? "" : t("emptyCenter"))}
       ${cell("c-oshi", t("oshiSlot"), `<div class="oshi" data-kind="oshi" data-p="${pi}">${oshi ? cardImgHTML(db, oshi.no) : ""}<div class="skchips">${chips}</div></div>`)}
       ${cell("c-rtop", "", right)}
-      ${cell("c-back", t("back") + (p.back.length ? ` ${p.back.length}/5` : ""), `<div class="backrow">${p.back.map(h => this.hHTML(h)).join("")}</div>`)}
+      ${cell("c-back", t("back") + (p.back.length ? ` ${p.back.length}/5` : setupMine && this.sel.size ? ` ${this.sel.size}/5` : ""), `<div class="backrow">${backInner}</div>`, backInner ? "" : t("emptyBack"))}
       ${cell("c-arch", "", zone("archive", t("z_arch"), p.archive.length))}
     </div>`;
     const hand = hide
       ? `<div class="hand hidden-hand"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(() => `<div class="cback"></div>`).join("")}</div>`
-      : `<div class="hand"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(id => `<div class="hc${this.sel.has(id) ? " sel" : ""}${this.setupCenter === id ? " selc" : ""}${this.pick && this.pick.cands.has("c:" + id) ? " cand" : ""}" data-kind="hand" data-id="${id}" data-p="${pi}">${cardImgHTML(db, g.s.cards[id].no)}</div>`).join("")}</div>`;
+      : `<div class="hand"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(id => `<div class="hc${this.sel.has(id) ? " sel" : ""}${this.setupCenter === id ? " selc" : ""}${this.pick && this.pick.cands.has("c:" + id) ? " cand" : ""}" data-kind="hand" data-id="${id}" data-p="${pi}">${cardImgHTML(db, g.s.cards[id].no)}${this.setupCenter === id ? `<span class="htag c">${esc(t("center"))}</span>` : this.sel.has(id) && setupMine ? `<span class="htag b">${esc(t("back"))}</span>` : ""}</div>`).join("")}</div>`;
     const active = g.s.active === pi && !g.s.solo ? " active-side" : "";
     return `<div class="pside ${isTop ? "top" : "bottom"}${active}" data-p="${pi}">
-      <div class="pname">${esc(p.name)}${g.s.winner === pi ? " 🏆" : ""}</div>
+      <div class="pname">${g.s.solo ? "" : `<span class="fstb${pi === g.s.first ? " first" : ""}">${esc(t(pi === g.s.first ? "firstSide" : "secondSide"))}</span>`}${esc(p.name)}${g.s.winner === pi ? " 🏆" : ""}</div>
       ${isTop ? hand + mat : mat + hand}
     </div>`;
   }
 
   hHTML(h) {
-    const g = this.g, d = g.top(h), hp = d.hp || 0;
-    const cheers = h.cheers.map(id => { const c = g.cheerColor(id); return `<i class="dot big" style="--c:${COLOR_HEX[c] || "#888"}"></i>`; }).join("");
+    const g = this.g, d = g.top(h), hp = g.hpOf(h);
+    // 付いているエールは、色ごとに「色名＋枚数」のチップで見せる
+    const byColor = {}; h.cheers.forEach(id => { const c = g.cheerColor(id); byColor[c] = (byColor[c] || 0) + 1; });
+    const cheers = Object.entries(byColor).map(([c, n]) => `<span class="chc c-${c}" title="${esc(t(c))}">${esc(lang() === "ja" ? t(c) : t(c).slice(0, 1))}${n > 1 ? n : ""}</span>`).join("");
     const sup = h.support.map(id => `<span class="chip">${esc(g.def(id).name)}</span>`).join("");
-    const cand = this.pick && this.pick.cands.has("h:" + h.hid) ? " cand" : "";
+    const pd = g.s.pending[0];
+    const owner = g.findH(h.hid) ? g.findH(h.hid).pi : -1;
+    const pendCand = pd && owner === pd.p && (this.cpu === null || pd.p !== this.cpu) && (pd.kind === "cheer" || pd.kind === "lifeCheer" || (pd.kind === "center" && g.P(owner).back.includes(h)));
+    const cand = (this.pick && this.pick.cands.has("h:" + h.hid)) || pendCand ? " cand" : "";
     const mods = g.s.mods.filter(m => m.hid === h.hid && m.turn === g.s.turn).reduce((s, m) => s + m.val, 0);
     return `<div class="hm${h.rest ? " rest" : ""}${cand}" data-kind="h" data-hid="${h.hid}">
       ${cardImgHTML(this.app.db, d.no)}
@@ -270,14 +314,25 @@ export class BoardView {
     if (this.fx) return `⚙ <b>${esc(this.fx.label)}</b> ${esc(t("fxRunning"))}`;
     const pd = s.pending[0];
     if (!pd) return this.cpu !== null && s.active === this.cpu ? esc(t("cpuThinking")) : "";
-    if (this.cpu !== null && pd.p === this.cpu) return esc(t("cpuThinking"));
-    const who = `<b>${esc(g.P(pd.p).name)}</b>：`;
+    // マリガンの間は、どちらが先攻か・先攻の決定を出す
+    const mullPhase = !s.solo && ["mulligan", "mullReturn"].includes(pd.kind);
+    const side = pi => esc(t(pi === s.first ? "firstSide" : "secondSide"));
+    let mhead = "";
+    if (mullPhase) {
+      const f = s.first, sec = 1 - s.first, fc = g.P(f).mullChoice;
+      mhead = `<div class="mullinfo"><span class="fstb first">${esc(t("firstSide"))}</span><b>${esc(g.P(f).name)}</b> ${fc ? `→ ${esc(t("mc_" + fc))}` : `<span class="muted">${esc(t("mc_wait"))}</span>`}
+        ｜<span class="fstb">${esc(t("secondSide"))}</span><b>${esc(g.P(sec).name)}</b> ${g.P(sec).mullChoice ? `→ ${esc(t("mc_" + g.P(sec).mullChoice))}` : `<span class="muted">${esc(t(fc ? "mc_now" : "mc_after"))}</span>`}</div>`;
+    }
+    if (this.cpu !== null && pd.p === this.cpu) return mhead + esc(t("cpuThinking"));
+    const who = `<b>${esc(g.P(pd.p).name)}</b>${mullPhase ? `（${side(pd.p)}）` : ""}：`;
     switch (pd.kind) {
-      case "mulligan": return `${who}${esc(t("p_mulligan"))} <button id="mY">${esc(t("p_mullYes"))}</button> <button id="mN">${esc(t("p_mullNo"))}</button>`;
-      case "mullReturn": return `${who}${esc(t("p_mullReturn", pd.n))}（${this.sel.size}/${pd.n}） <button id="mrOk"${this.sel.size === pd.n ? "" : " disabled"}>${esc(t("ok"))}</button>`;
-      case "setup": return `${who}${esc(t("p_setup"))} <button id="suOk"${this.setupCenter ? "" : " disabled"}>${esc(t("p_setupDone"))}</button>`;
-      case "cheer": return `${who}${esc(t("p_cheer"))}（${esc(g.def(pd.card).name)}）`;
-      case "lifeCheer": return `${who}${esc(t("p_life"))}（${esc(g.def(pd.card).name)}）`;
+      case "mulligan": return `${mhead}${who}${esc(t("p_mulligan"))} <button id="mY">${esc(t("p_mullYes"))}</button> <button id="mN">${esc(t("p_mullNo"))}</button>`;
+      case "mullReturn": return `${mhead}${who}${esc(t("p_mullReturn", pd.n))}（${this.sel.size}/${pd.n}） <button id="mrOk"${this.sel.size === pd.n ? "" : " disabled"}>${esc(t("ok"))}</button>`;
+      case "setup": return `${who}${esc(t("p_setup"))}<div class="setupsteps"><span class="${this.setupCenter ? "done" : "now"}">① <b class="tc">${esc(t("center"))}</b> ${esc(t(this.setupCenter ? "su_centerOk" : "su_center"))}</span><span class="${this.setupCenter ? "now" : ""}">② <b class="tb">${esc(t("back"))}</b> ${esc(t("su_back", this.sel.size))}</span></div><button id="suOk"${this.setupCenter ? "" : " disabled"}>${esc(t("p_setupDone"))}</button>`;
+      case "cheer": case "lifeCheer": {
+        const c = g.cheerColor(pd.card);
+        return `${who}<span class="cheerask"><span class="cheerpill c-${c}">${esc(t(c))}${esc(t("cheerWord"))}</span>${esc(t(pd.kind === "cheer" ? "p_cheer2" : "p_life2"))}</span>`;
+      }
       case "center": return `${who}${esc(t("p_center"))}`;
     }
     return "";
@@ -355,9 +410,13 @@ export class BoardView {
     }
     // 行動メニュー（効果の処理中は、手動の処理だけできる）
     if (this.fx && !this.fxManual) return;
-    if (kind === "hand") return this.menu(e, this.handActions(el.dataset.id));
-    if (kind === "h") return this.menu(e, this.hActions(el.dataset.hid));
-    if (kind === "zone") return this.menu(e, this.zoneActions(+el.dataset.p, el.dataset.zone));
+    if (kind === "hand") return this.menu(e, tagManual(this.handActions(el.dataset.id), true));
+    if (kind === "h") { const f = this.g.findH(el.dataset.hid); return this.menu(e, tagManual(this.hActions(el.dataset.hid), f && this.mine(f.pi))); }
+    if (kind === "zone") {
+      const z = el.dataset.zone;
+      // 公開情報（アーカイブ）を見るのはルール上いつでもできる。それ以外のゾーン操作は手動扱い
+      return this.menu(e, this.zoneActions(+el.dataset.p, z).map(a => a.sep ? a : Object.assign(a, z === "archive" && a.label === t("a_search") ? { info: true, label: t("a_viewArchive") } : { manual: true })));
+    }
     if (kind === "oshi") return this.menu(e, this.oshiActions(+el.dataset.p));
     if (kind === "oshiSkill") return this.useOshi(+el.dataset.p, el.dataset.sk);
   }
@@ -369,7 +428,7 @@ export class BoardView {
     const A = [];
     const add = (label, fn, chk) => A.push({ label, fn, err: chk && !chk.ok ? t(chk.err) : null });
     if (d.type === "holomem") {
-      add(t("a_playBack"), () => this.act(g.playBack(id)), g.canPlayBack(id));
+      add(t(d.bloom === "Debut" ? "a_debut" : d.bloom === "Spot" ? "a_spot" : "a_playBack"), () => this.act(g.playBack(id)), g.canPlayBack(id));
       if (d.bloom !== "Debut" && d.bloom !== "Spot" || !g.s.strict) {
         const tg = g.s.strict ? g.bloomTargets(id) : g.allH(pi).map(h => h.hid);
         add(t("a_bloom"), () => this.pickTarget(t("chooseTarget"), tg.map(x => "h:" + x), hid => this.act(g.bloom(id, hid), r => this.runKeywords(r.effects, "kw_bloom", pi, hid))), tg.length ? { ok: true } : { ok: false, err: "e_bloom" });
@@ -381,7 +440,8 @@ export class BoardView {
         add(t("a_attach"), () => this.pickTarget(t("chooseTarget"), tg.map(x => "h:" + x), hid => this.act(g.useSupport(id, hid), () => this.effectToast(d.name, d.text))), tg.length ? { ok: true } : g.canSupport(id, (g.allH(pi)[0] || {}).hid));
       } else add(t("a_support"), () => this.useEvent(id), g.canSupport(id));
     }
-    if (d.type === "cheer") add(t("a_attach") + `（${t("manual")}）`, () => this.pickTarget(t("chooseTarget"), g.allH(pi).map(h => "h:" + h.hid), hid => this.act(g.mMove(id, { hid, as: "cheer" }))));
+    if (d.type === "cheer") A.push({ manual: true, label: t("a_attach") + `（${t("manual")}）`, fn: () => this.pickTarget(t("chooseTarget"), g.allH(pi).map(h => "h:" + h.hid), hid => this.act(g.mMove(id, { hid, as: "cheer" }))) });
+    if (false) add(t("a_attach") + `（${t("manual")}）`, () => this.pickTarget(t("chooseTarget"), g.allH(pi).map(h => "h:" + h.hid), hid => this.act(g.mMove(id, { hid, as: "cheer" }))));
     A.push({ sep: true });
     if (d.type === "holomem") {
       A.push({ label: `${t("a_placeCenter")}（${t("manual")}）`, fn: () => this.act(g.mPlaceH(id, "center")) });
@@ -390,7 +450,7 @@ export class BoardView {
     }
     if (d.type === "support") A.push({ label: `${t("a_attach")}（${t("manual")}）`, fn: () => this.pickTarget(t("chooseTarget"), g.allH(pi).map(h => "h:" + h.hid), hid => this.act(g.mMove(id, { hid, as: "support" }))) });
     for (const [k, z] of [["a_toArchive", "archive"], ["a_toDeckTop", "deckTop"], ["a_toDeckBottom", "deckBottom"], ["a_toHolopower", "holopower"]]) A.push({ label: t(k), fn: () => this.act(g.mMove(id, z)) });
-    A.push({ sep: true }, { label: "ⓘ " + d.name, fn: () => this.showDetail(d.no) });
+    A.push({ sep: true }, { info: "detail", label: "ⓘ " + d.name, fn: () => this.showDetail(d.no) });
     return A;
   }
 
@@ -402,7 +462,7 @@ export class BoardView {
       const chk = this.mine(pi) ? g.canOshi(pi, sk.kind) : { ok: false, err: "e_phase" };
       A.push({ label: `${sk.kind === "sp" ? "SP" : "★"} ${sk.name}［${t("holopower")} -${sk.cost}］`, fn: () => this.useOshi(pi, sk.kind), err: chk.ok ? null : t(chk.err) });
     }
-    A.push({ sep: true }, { label: "ⓘ " + d.name, fn: () => this.showDetail(d.no) });
+    A.push({ sep: true }, { info: "detail", label: "ⓘ " + d.name, fn: () => this.showDetail(d.no) });
     return A;
   }
 
@@ -433,7 +493,7 @@ export class BoardView {
     if (f.h.support.length || f.h.cards.length > 1) A.push({ label: "📎 " + t("a_search"), fn: () => this.viewAttached(hid, "all") });
     for (const pos of ["center", "collab", "back"]) if (f.pos !== pos) A.push({ label: t("a_to" + pos[0].toUpperCase() + pos.slice(1)), fn: () => this.act(g.mMoveH(hid, pos)) });
     for (const [k, z] of [["a_toHand", "hand"], ["a_toDeckBottom", "deckBottom"], ["a_toArchive", "archive"]]) A.push({ label: t(k), fn: () => this.act(g.mRemoveH(hid, z)) });
-    A.push({ sep: true }, { label: "ⓘ " + d.name, fn: () => this.showDetail(d.no) });
+    A.push({ sep: true }, { info: "detail", label: "ⓘ " + d.name, fn: () => this.showDetail(d.no) });
     if (opp === null) return A;
     return A;
   }
@@ -721,11 +781,21 @@ export class BoardView {
   }
 
   // ------------------------------------------------------------ メニュー
-  menu(e, actions) {
+  menu(e, all) {
     this.closeMenu();
+    // ルールどおりの対戦では、いまできる操作だけを出す（できない操作・手動の操作は出さない）
+    let actions = all;
+    if (this.g && this.g.s.strict && !this.fxManual && !this._showManual) {
+      const hiddenManual = all.some(a => a.manual);
+      actions = all.filter(a => a.sep || a.info || (!a.manual && !a.err));
+      if (!actions.some(a => !a.sep && a.info !== "detail")) actions.unshift({ note: true, label: t("noAction") });
+      if (hiddenManual) actions.push({ sep: true }, { label: "🛠 " + t("showManual"), small: true, fn: () => { this._showManual = true; this.menu(e, all); this._showManual = false; } });
+      // 区切り線の整理
+      actions = actions.filter((a, i, arr) => !(a.sep && (i === 0 || i === arr.length - 1 || arr[i - 1].sep)));
+    }
     const m = document.createElement("div");
     m.className = "menu" + (window.innerWidth < 700 || (window.innerHeight < 540 && window.innerWidth > window.innerHeight) ? " sheet" : "");
-    m.innerHTML = actions.map((a, i) => a.sep ? `<hr>` : `<button data-i="${i}"${a.err ? ` class="dis" title="${esc(a.err)}"` : ""}>${esc(a.label)}${a.err ? `<small>${esc(a.err)}</small>` : ""}</button>`).join("");
+    m.innerHTML = actions.map((a, i) => a.sep ? `<hr>` : a.note ? `<div class="mnote">${esc(a.label)}</div>` : `<button data-i="${i}" class="${a.err ? "dis" : ""}${a.small ? " msmall" : ""}${a.manual ? " mman" : ""}"${a.err ? ` title="${esc(a.err)}"` : ""}>${esc(a.label)}${a.err ? `<small>${esc(a.err)}</small>` : ""}</button>`).join("");
     document.body.appendChild(m);
     const r = m.getBoundingClientRect();
     let x = e.clientX + 4, y = e.clientY + 4;
