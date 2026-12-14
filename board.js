@@ -166,12 +166,20 @@ export class BoardView {
     for (const e of log.slice(this._seenLog)) if (e.k === "stage") this.app.toast("✨ " + this.fmtLog(e), 4000);
     this._seenLog = log.length; this._seenGame = this._gid;
     if (this.g.s.fxQueue && this.g.s.fxQueue.length && !this.fx && !this._draining) setTimeout(() => this.drainFx(), 0);
-    // 配置（準備）の番が来たら、一度だけ自分のステージが見える位置へ
+    // マリガン・配置の番が来たら、一度だけ手札と自分のステージが下の案内に隠れない位置（一番下）へ
     const pd = this.g && this.g.s.pending[0];
-    if (pd && pd.kind === "setup" && (this.cpu === null || pd.p !== this.cpu) && this._setupScrolled !== this._gid + ":" + pd.p) {
-      this._setupScrolled = this._gid + ":" + pd.p;
+    const key = pd && this._gid + ":" + pd.kind + ":" + pd.p;
+    if (pd && ["mulligan", "mullReturn", "setup"].includes(pd.kind) && (this.cpu === null || pd.p !== this.cpu) && this._setupScrolled !== key) {
+      this._setupScrolled = key;
+      this.el.style.minHeight = "";
       const side = this.el.querySelector(`.pside[data-p="${pd.p}"]`);
-      if (side) { this.el.style.minHeight = ""; side.scrollIntoView({ block: "start" }); return; }
+      requestAnimationFrame(() => {
+        const dock = this.el.querySelector(".dock");
+        if (side && side.classList.contains("top")) side.scrollIntoView({ block: "start" });   // 上側のプレイヤー（2人対戦）
+        else window.scrollTo(0, document.documentElement.scrollHeight);
+        if (dock && side && side.classList.contains("top")) window.scrollBy(0, -8);
+      });
+      return;
     }
     requestAnimationFrame(() => {
       this.el.style.minHeight = "";

@@ -105,6 +105,13 @@ function init() {
     solo: new BoardView($("view-solo"), App, "solo"),
     battle: new BoardView($("view-battle"), App, "battle"),
   };
+  // ダイアログ：右上の ✕、またはダイアログの外を押すと閉じる
+  $("modalX").addEventListener("click", () => App.closeModal());
+  $("modal").addEventListener("click", e => {
+    const r = $("modal").getBoundingClientRect();
+    const out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (out && e.target === $("modal")) App.closeModal();
+  });
   document.querySelectorAll("#tabs button, #subtabs button").forEach(b => b.addEventListener("click", () => {
     App._askDeckStart = b.id === "subDeck";      // 「デッキ構築」を押したときだけ作り方を選ばせる
     App.goto(b.dataset.tab);
