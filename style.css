@@ -758,3 +758,9 @@ dialog { max-height: 90dvh; }
 .mx { position: sticky; top: 0; float: right; z-index: 5; width: 36px; height: 36px; margin: -4px -4px 0 8px; padding: 0; border-radius: 50%; font-size: 17px; line-height: 36px; text-align: center; background: var(--pane); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
 @media (max-width: 699px) { dialog { max-height: 85dvh; } }
 dialog form { position: sticky; bottom: calc(-12px - env(safe-area-inset-bottom)); }
+/* ---- オフライン保存 ---- */
+.ofst { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px; background: rgba(127,127,127,.08); font-size: 13px; }
+.ofset { margin: 10px 0; }
+.ofset .currow select { flex: 1; min-width: 0; }
+#ofProg progress { width: 50%; vertical-align: middle; }
+.ofhow ol { margin: 6px 0 0; padding-left: 1.4em; }

@@ -1,5 +1,6 @@
 // 画面全体（タブ・版の切り替え・共通の小物）
 import { t, lang, setLang } from "./i18n.js";
+import { registerSW, openOfflineDialog } from "./offline.js";
 import { loadDB, cardDetailHTML, esc } from "./data.js";
 import { DeckView, decodeDeck, emptyDeck } from "./deck.js";
 import { PackView } from "./pack.js";
@@ -71,6 +72,7 @@ function applyTexts() {
   $("edition").options[1].textContent = t("edEn");
   $("langBtn").textContent = t("uiLang");
   $("bugLink").textContent = "🐞 " + t("br_title");
+  $("offLink").textContent = "📥 " + t("of_title");
   $("bugBtn").title = t("br_title");
   $("modalClose").textContent = t("close");
   $("foot").textContent = t("unofficial");
@@ -121,6 +123,8 @@ function init() {
   $("edition").addEventListener("change", e => loadEdition(e.target.value));
   $("bugBtn").addEventListener("click", () => openBugReport(App));
   $("bugLink").addEventListener("click", e => { e.preventDefault(); openBugReport(App); });
+  $("offLink").addEventListener("click", e => { e.preventDefault(); openOfflineDialog(App); });
+  registerSW();
   $("langBtn").addEventListener("click", () => {
     setLang(lang() === "ja" ? "en" : "ja");
     applyTexts();

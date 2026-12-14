@@ -7,6 +7,11 @@
 <title>ホロカ シミュレーター / holoca Simulator</title>
 <meta name="description" content="hololive OFFICIAL CARD GAME の非公式シミュレーター（デッキ構築・パック開封・確率計算・一人回し・対戦）">
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f9cf0">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ホロカSIM">
 </head>
 <body>
 <header class="top">
@@ -37,7 +42,7 @@
   <section id="view-solo" class="view" hidden></section>
   <section id="view-battle" class="view"></section>
 </main>
-<footer class="foot"><a href="#" id="bugLink"></a><br><span id="foot"></span> <span id="dataAt"></span></footer>
+<footer class="foot"><a href="#" id="offLink"></a> ｜ <a href="#" id="bugLink"></a><br><span id="foot"></span> <span id="dataAt"></span></footer>
 <dialog id="modal"><button type="button" id="modalX" class="mx" aria-label="閉じる">✕</button><div id="modalBody"></div><form method="dialog"><button id="modalClose" class="small"></button></form></dialog>
 <div id="toast" class="toast" hidden></div>
 <script type="module" src="app.js"></script>
