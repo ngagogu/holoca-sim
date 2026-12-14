@@ -224,7 +224,7 @@ const GROUPS = [["Debut", c => c.type === "holomem" && c.bloom === "Debut"], ["1
 export class DeckView {
   constructor(el, app) {
     this.el = el; this.app = app;
-    this.f = { q: "", kind: "", bloom: "", lim: "", sub: "", color: "", set: "", text: false };
+    this.f = { q: "", kind: "", bloom: "", lim: "", sub: "", color: "", colors: [], set: "", text: true };
     this.limit = PAGE;
     this.showSaved = false;
   }
@@ -282,7 +282,12 @@ export class DeckView {
   list() {
     const db = this.app.db;
     const f = this.f;
-    let list = db.search({ q: f.q, color: f.color, set: f.set, text: f.text });
+    let list = db.search({ q: f.q, set: f.set, text: f.text });
+    // 色のボタン（複数選べる。どれかの色を持つカード。「無色」は色の無いカード）
+    if (f.colors.length) list = list.filter(c => {
+      const cs = c.color || [];
+      return f.colors.some(x => x === "colorless" ? !cs.length : cs.includes(x));
+    });
     if (f.kind) list = list.filter(c => c.type === f.kind);
     if (f.kind === "holomem" && f.bloom) list = list.filter(c => f.bloom === "buzz" ? c.buzz : c.bloom === f.bloom && !(f.bloom === "1st" && c.buzz && false));
     if (f.kind === "support") {
@@ -305,14 +310,13 @@ export class DeckView {
         <div class="segs" id="dsegs"></div>
         <div class="filters">
           <input id="dq" type="search" placeholder="${esc(t("search"))}" value="${esc(this.f.q)}">
-          <label class="chk"><input id="dtext" type="checkbox"${this.f.text ? " checked" : ""}>${esc(t("textSearch"))}</label>
-          <select id="dcolor">${opt("", t("allColors"), this.f.color)}${COLORS.map(c => opt(c, t(c), this.f.color)).join("")}${opt("colorless", t("colorless"), this.f.color)}</select>
+          <div class="colbtns" id="dcolors">${this.colorBtnsHTML()}</div>
           <select id="dset">${opt("", t("allSets"), this.f.set)}${prods.map(p => opt(p.code, prodLabel(p), this.f.set)).join("")}</select>
           <span class="pxctl"><label class="chk"><input id="dpx" type="checkbox"${proxyOn() ? " checked" : ""}>${esc(t("proxyShort"))}</label><button id="dpxm" class="small">${esc(t("proxyManage"))}</button></span>
         </div>
         <p class="muted small" id="dhint"></p>
         <div id="dgrid" class="grid"></div>
-        <div class="center"><button id="dmore" class="small" hidden>${esc(t("more"))}</button></div>
+        <div class="center"><button id="dmore" class="moreb" hidden>${esc(t("more"))}</button></div>
       </div>
       <div class="pane deckpane" id="dpane"></div>
     </div>
@@ -321,8 +325,15 @@ export class DeckView {
     const on = (id, ev, fn) => this.el.querySelector("#" + id).addEventListener(ev, fn);
     let timer;
     on("dq", "input", e => { clearTimeout(timer); timer = setTimeout(() => { this.f.q = e.target.value; this.limit = PAGE; this.renderGrid(); }, 200); });
-    on("dtext", "change", e => { this.f.text = e.target.checked; this.renderGrid(); });
-    for (const [id, k] of [["dcolor", "color"], ["dset", "set"]]) on(id, "change", e => { this.f[k] = e.target.value; this.limit = PAGE; this.renderGrid(); });
+    for (const [id, k] of [["dset", "set"]]) on(id, "change", e => { this.f[k] = e.target.value; this.limit = PAGE; this.renderGrid(); });
+    this.el.querySelector("#dcolors").addEventListener("click", e => {
+      const b = e.target.closest("button[data-c]"); if (!b) return;
+      const c = b.dataset.c, f = this.f;
+      if (!c) f.colors = [];
+      else f.colors = f.colors.includes(c) ? f.colors.filter(x => x !== c) : [...f.colors, c];
+      this.el.querySelector("#dcolors").innerHTML = this.colorBtnsHTML();
+      this.limit = PAGE; this.renderGrid();
+    });
     on("dmore", "click", () => { this.limit += PAGE; this.renderGrid(); });
     on("dsegs", "click", e => {
       const b = e.target.closest("button[data-k]"); if (!b) return;
@@ -353,6 +364,12 @@ export class DeckView {
   }
 
   /** 種類の切り替えボタン（推し／ホロメン／サポート／エール と、その中の分け方） */
+  colorBtnsHTML() {
+    const on = this.f.colors;
+    return `<button type="button" data-c="" class="colb all${on.length ? "" : " on"}">${esc(t("segAll"))}</button>`
+      + [...COLORS, "colorless"].map(c => `<button type="button" data-c="${c}" class="colb c-${c === "colorless" ? "none" : c}${on.includes(c) ? " on" : ""}" aria-pressed="${on.includes(c)}">${esc(t(c))}</button>`).join("");
+  }
+
   renderSegs() {
     const el = this.el.querySelector("#dsegs"); if (!el) return;
     const f = this.f;
@@ -415,7 +432,16 @@ export class DeckView {
         : `<div class="tbar${n ? " on" : ""}"><button class="tm"${n ? "" : " disabled"}>−</button><b>${n}</b><button class="tp">＋</button>${c.type === "cheer" ? cheerBtn(c, n) : `<button class="t4" data-n="${c.any ? n + 4 : 4}">4</button>`}</div>`;
       return `<div class="tile${n ? " in" : ""}" data-no="${esc(c.no)}" title="${esc(c.name)}">${cardImgHTML(db, c.no)}<button class="info-btn" aria-label="info">i</button>${bar}</div>`;
     }).join("");
-    this.el.querySelector("#dmore").hidden = list.length <= this.limit;
+    const mb = this.el.querySelector("#dmore");
+    mb.hidden = list.length <= this.limit;
+    mb.textContent = t("moreRest", list.length - this.limit);
+    // 一覧の下まで来たら、続きを自動で読み込む（ボタンを押しても読み込める）
+    if (!this._moreObs && "IntersectionObserver" in window) {
+      this._moreObs = new IntersectionObserver(es => {
+        if (es.some(e => e.isIntersecting) && !mb.hidden && this.el.offsetParent !== null) { mb.textContent = t("moreLoading"); this.limit += PAGE; this.renderGrid(); }
+      }, { rootMargin: "300px 0px" });
+    }
+    if (this._moreObs && this._moreObsEl !== mb) { this._moreObs.disconnect(); this._moreObs.observe(mb); this._moreObsEl = mb; }
   }
 
   add(no, n) {
@@ -489,7 +515,7 @@ export class DeckView {
           <span class="nm"><b>${esc(x.name || t("noName"))}</b><small>${esc(t("oshiSlot"))}：${esc(o ? o.name : "—")}</small>
           <small><span class="${ok ? "okc" : "ngc"}">${ok ? "✓" : "⚠"} ${count(x.deck.main)}/50・${esc(t("cheer"))}${count(x.deck.cheer)}/20</span>｜${esc(when(x.updated))}</small></span>
           ${isCur ? `<span class="svtag">${esc(t("editing"))}${dirty ? "＊" : ""}</span>` : `<span class="svgo">${esc(t("open"))} ›</span>`}</button>
-        <details class="dd smore"><summary title="${esc(t("more"))}">⋯</summary><div class="ddm">
+        <details class="dd smore"><summary title="${esc(t("moreOps"))}">⋯</summary><div class="ddm">
           <button type="button" class="sCopy">📄 ${esc(t("duplicate"))}</button><button type="button" class="sRen">✏️ ${esc(t("rename"))}</button><hr><button type="button" class="sDel danger">🗑 ${esc(t("deleteDeck"))}</button></div></details></li>`;
     }).join("") : `<li class="muted sempty">${esc(saved.length ? t("noMatch") : t("noSaved"))}</li>`;
     const status = !cur ? (nm || d.oshi ? `<span class="ngc">● ${esc(t("notSavedYet"))}</span>` : `<span class="muted">${esc(t("newDeckHint"))}</span>`)

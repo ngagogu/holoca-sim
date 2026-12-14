@@ -727,3 +727,15 @@ details.saved .sumcur { overflow: hidden; text-overflow: ellipsis; white-space: 
 html, body { touch-action: manipulation; }
 button, a, select, label, summary, .tile, .tile *, .tbar, .seg, .hc, .hm, .zone, .oshi, .fxc, .sv, .menu * { touch-action: manipulation; }
 .tile, .tbar, .tbar button, .seg, .hc, .hm, .zone, .fxc { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+/* ---- 色のボタン ---- */
+.colbtns { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 1 100%; }
+.colb { min-width: 40px; padding: 5px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; border: 2px solid transparent; opacity: .55; box-shadow: none; }
+.colb.on { opacity: 1; border-color: var(--fg); box-shadow: 0 0 0 2px rgba(31,156,240,.35); }
+.colb.all { background: var(--pane); color: var(--fg); border-color: var(--line); opacity: 1; }
+.colb.all.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.colb.c-white { background: #fff; color: #333; border-color: #aaa; }
+.colb.c-white.on { border-color: #333; }
+.colb.c-green { background: #2fa84f; color: #fff; } .colb.c-red { background: #e0363c; color: #fff; }
+.colb.c-blue { background: #2f6fe0; color: #fff; } .colb.c-purple { background: #8d4fd0; color: #fff; }
+.colb.c-yellow { background: #f5c518; color: #3a2f00; } .colb.c-none { background: #9aa3ad; color: #fff; }
+@media (max-width: 699px) { .colbtns { gap: 4px; } .colb { min-width: 0; flex: 1 1 auto; padding: 6px 4px; font-size: 12px; } }
