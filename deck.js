@@ -1,6 +1,6 @@
 // デッキ構築
 import { t } from "./i18n.js";
-import { esc, cardImgHTML, colorDots, typeLabel, BLOOMS, COLORS, RESTRICTED, prodLabel } from "./data.js";
+import { esc, cardImgHTML, colorDots, typeLabel, BLOOMS, COLORS, RESTRICTED, prodLabel, isGeneric, genericOrder } from "./data.js";
 import { proxyOn, setProxyOn, openProxyManager } from "./proxy.js";
 
 export function emptyDeck() { return { name: "", oshi: null, main: {}, cheer: {} }; }
@@ -251,7 +251,8 @@ export class DeckView {
     if (f.kind) list = list.filter(c => c.type === f.kind);
     if (f.kind === "holomem" && f.bloom) list = list.filter(c => f.bloom === "buzz" ? c.buzz : c.bloom === f.bloom && !(f.bloom === "1st" && c.buzz && false));
     if (f.kind === "support") {
-      if (f.lim) list = list.filter(c => f.lim === "limited" ? c.limited : !c.limited);
+      if (f.lim === "limited") list = list.filter(c => c.limited);
+      else if (f.lim === "normal") list = list.filter(isGeneric).sort((a, b) => genericOrder(a) - genericOrder(b));
       if (f.sub) list = list.filter(c => c.sub === f.sub);
     }
     const cols = this.f.oshiColor && this.oshiCols();

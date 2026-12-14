@@ -190,6 +190,32 @@ if (typeof window !== "undefined") {
   window.addEventListener("online", () => document.querySelectorAll(".cimg img").forEach(im => { if (!im.complete || !im.naturalWidth) { im.dataset.retry = "0"; window.__imgRetry(im); } }));
 }
 
+/**
+ * デッキ構築の「サポート → 汎用」に出すカード（どのデッキにも入れやすいサポート。LIMITEDも含む）。
+ * カード名（日本語版）とカード番号の両方で判定する。名前の一致で再録の別番号も含まれ、英語版は番号で判定する。
+ * 追加・削除するときは、この一覧を書き換える。
+ */
+export const GENERIC_SUPPORTS = [
+  ["ふつうのパソコン", "hBP01-104"], ["フレンドリーパソコン", "hBP05-074"], ["じゃあ敵だね", "hBP01-108"],
+  ["みっころね24", "hBP02-084"], ["凸待ち", "hBP03-088"], ["み俺恥", "hBP05-079"],
+  ["SorAZセレブレーション", "hBP05-080"], ["ブルームステージ", "hBP06-090"], ["ギリわるロボ", "hBP07-094"],
+  ["ブヒー！", "hBP07-099"], ["クリエイターパソコン", "hBP08-091"], ["パパは仕事を辞める", "hBP08-094"],
+  ["破滅の呪文", "hBP08-095"], ["応援するホロリス", "hBP09-093"], ["コンビプレイ", "hBP09-097"],
+  ["スイカバブル", "hBP09-098"], ["春先のどか", "hSD01-016"], ["マネちゃん", "hSD01-017"],
+  ["サブパソコン", "hSD01-018"], ["holoAN", "hSD14-010"], ["ステラ", "hSD17-010"],
+];
+const GEN_NAMES = new Set(GENERIC_SUPPORTS.map(x => x[0].normalize("NFKC")));
+const GEN_NOS = new Set(GENERIC_SUPPORTS.map(x => x[1]));
+export function isGeneric(c) {
+  return !!c && c.type === "support" && (GEN_NOS.has(c.no) || GEN_NAMES.has(String(c.name || "").normalize("NFKC")));
+}
+/** 汎用の表示順（一覧の順） */
+export function genericOrder(c) {
+  const nm = String(c.name || "").normalize("NFKC");
+  const i = GENERIC_SUPPORTS.findIndex(x => x[1] === c.no || x[0].normalize("NFKC") === nm);
+  return i < 0 ? 999 : i;
+}
+
 export function cardImgHTML(db, no, opts = {}) {
   const c = db.get(no);
   const src = opts.print ? db.img(opts.print) : db.img(no);
