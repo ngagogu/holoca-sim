@@ -188,8 +188,6 @@ export class BoardView {
       <div class="bar">
         ${s.turn ? `<b>${esc(t("turn", s.turn))}</b>` : ""} <span class="ph">${esc(activeName)}｜${esc(t("ph_" + phase))}</span>
         <span class="sp"></span>
-        ${phase === "main" ? `<button id="bperf">${esc(s.solo && g.firstPlayerFirstTurn() || (s.strict && g.firstPlayerFirstTurn()) ? t("endTurn") : t("toPerformance"))}</button>` : ""}
-        ${phase === "performance" ? `<button id="bend">${esc(t("endTurn"))}</button>` : ""}
         <button id="blogBtn" class="small">${esc(t("logBtn"))}</button>
         ${this.cfg.undo ? `<span class="undo-g"><button id="bundo" class="small"${g.canUndo() ? "" : " disabled"} title="Ctrl+Z">↶ ${esc(t("undo"))}</button><button id="bredo" class="small"${g.canRedo() ? "" : " disabled"} title="Ctrl+Y">↷ ${esc(t("redo"))}</button><button id="brew" class="small"${g.canUndo() ? "" : " disabled"}>⏪ ${esc(t("rewind"))}</button></span>` : ""}
         <label class="sw small" title="${esc(t("undoUse"))}"><input id="bundoSw" type="checkbox"${this.cfg.undo ? " checked" : ""}><span>${esc(t("rewind"))} ${esc(this.cfg.undo ? "ON" : "OFF")}</span></label>
@@ -207,7 +205,14 @@ export class BoardView {
           <div class="log" id="blog">${s.log.slice(-200).map(e => `<div class="${e.k === "turn" ? "lt" : e.k.startsWith("m") ? "lm" : ""}">${esc(this.fmtLog(e))}</div>`).join("")}</div>
         </aside>
       </div>
-      <div id="banner" class="banner">${this.bannerHTML()}</div>`;
+      <div class="dock">
+        <div id="banner" class="banner">${this.bannerHTML()}</div>
+        ${(phase === "main" || phase === "performance") && !s.pending.length && !this.fx && !(this.cpu !== null && s.active === this.cpu) ? `<div class="dockbar">
+          <span class="dph"><b>${esc(t("ph_" + phase))}</b>${phase === "performance" ? `<small>${esc(t("dockPerfHint"))}</small>` : `<small>${esc(t("dockMainHint"))}</small>`}</span>
+          ${phase === "main" ? `<button id="bperf" class="dockbtn">${esc(s.solo && g.firstPlayerFirstTurn() || (s.strict && g.firstPlayerFirstTurn()) ? t("endTurn") : t("toPerformance"))} ▶</button>` : ""}
+          ${phase === "performance" ? `<button id="bend" class="dockbtn end">${esc(t("endTurn"))} ▶</button>` : ""}
+        </div>` : ""}
+      </div>`;
     const logEl = this.el.querySelector("#blog"); logEl.scrollTop = logEl.scrollHeight;
     const q = s2 => this.el.querySelector(s2);
     q("#blogBtn").addEventListener("click", () => { this.showLog = !this.showLog; q(".side").classList.toggle("show", this.showLog); if (this.showLog) q(".side").scrollIntoView({ behavior: "smooth", block: "nearest" }); });

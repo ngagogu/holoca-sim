@@ -739,3 +739,17 @@ button, a, select, label, summary, .tile, .tile *, .tbar, .seg, .hc, .hm, .zone,
 .colb.c-blue { background: #2f6fe0; color: #fff; } .colb.c-purple { background: #8d4fd0; color: #fff; }
 .colb.c-yellow { background: #f5c518; color: #3a2f00; } .colb.c-none { background: #9aa3ad; color: #fff; }
 @media (max-width: 699px) { .colbtns { gap: 4px; } .colb { min-width: 0; flex: 1 1 auto; padding: 6px 4px; font-size: 12px; } }
+/* ---- 画面の下に固定：案内＋「パフォーマンスへ」「ターンを終了」 ---- */
+.dock { position: sticky; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 30; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.dock .banner { position: static; margin: 0; }
+.dock:not(:has(.dockbar)):has(.banner:empty) { display: none; }
+.dockbar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--pane); border: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(0,0,0,.12); }
+.dockbar .dph { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.dockbar .dph small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dockbtn { flex: none; min-height: 44px; padding: 0 18px; border-radius: 99px; font-size: 15px; font-weight: 800; background: var(--accent); color: #fff; }
+.dockbtn.end { background: var(--accent2, #ff5aa5); }
+@media (max-width: 699px) {
+  .dock { bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .dock .banner { bottom: auto; }
+  .dockbtn { min-height: 46px; padding: 0 16px; }
+}
