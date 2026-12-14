@@ -217,8 +217,9 @@ export function autoCheer(db, oshi) {
 
 // ------------------------------------------------------------ 画面
 const PAGE = 120;
-const GROUPS = [["Debut", c => c.type === "holomem" && c.bloom === "Debut"], ["1st", c => c.type === "holomem" && c.bloom === "1st" && !c.buzz],
-  ["Buzz", c => c.type === "holomem" && c.buzz], ["2nd", c => c.type === "holomem" && c.bloom === "2nd"], ["Spot", c => c.type === "holomem" && c.bloom === "Spot"],
+// Buzz ホロメンは 1st ホロメンなので「1st」にまとめて数える
+const GROUPS = [["Debut", c => c.type === "holomem" && c.bloom === "Debut"], ["1st", c => c.type === "holomem" && (c.bloom === "1st" || c.buzz)],
+  ["2nd", c => c.type === "holomem" && c.bloom === "2nd"], ["Spot", c => c.type === "holomem" && c.bloom === "Spot"],
   ["support", c => c.type === "support"], ["other", () => true]];
 
 export class DeckView {
