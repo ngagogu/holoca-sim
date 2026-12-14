@@ -6,13 +6,18 @@ import { Game } from "./engine.js";
 import { runCpu } from "./ai.js";
 import { compile, runSteps, precheck, splitArts } from "./effects.js";
 
+/** 推しステージスキルで起きたことを文にする（holopower+10 → ホロパワー+10 など） */
+function stageWhat(w, l) {
+  const J = { holopower: "ホロパワー", draw: "ドロー", cheer: "エール", life: "ライフ" }, E = { holopower: "holo Power ", draw: "draw ", cheer: "cheer ", life: "life " };
+  return String(w || "").replace(/([a-z]+)([+-]?\d+)/g, (_, k, n) => ((l === "ja" ? J : E)[k] || k) + n);
+}
 const LOG = {
   ja: {
     start: a => `ゲーム開始（先攻：${a[0]}）`, mullFree: a => `${a[0]}：マリガン`, mullForced: a => `${a[0]}：Debut が無いので引き直し（${a[1]}回目）`,
     mullReturn: a => `${a[0]}：手札${a[1]}枚をデッキの下へ`, setup: a => `${a[0]}：ホロメン${a[1]}人を配置`,
     turn: a => `── ターン${a[0]}：${a[1]} ──`, draw: a => `${a[0]}：1枚引く`, cheer: a => `${a[0]}：エール（${a[1]}）を${a[2]}に`,
     lifeCheer: a => `${a[0]}：ライフのエール（${a[1]}）を${a[2]}に`, toCenter: a => `${a[0]}：${a[1]}をセンターへ`, collabBack: a => `${a[0]}：コラボの${a[1]}がバックへ（お休み）`,
-    playBack: a => `${a[0]}：${a[1]}をバックに出す`, bloom: a => `${a[0]}：${a[1]}を${a[2]}（${a[3]}）にブルーム`, collab: a => `${a[0]}：${a[1]}がコラボ（ホロパワー+1）`,
+    stage: a => `${a[0]}：推しステージスキル「${a[1]}」（${stageWhat(a[2], "ja")}）`, playBack: a => `${a[0]}：${a[1]}をバックに出す`, bloom: a => `${a[0]}：${a[1]}を${a[2]}（${a[3]}）にブルーム`, collab: a => `${a[0]}：${a[1]}がコラボ（ホロパワー+1）`,
     baton: a => `${a[0]}：バトンタッチ ${a[1]}→${a[2]}（エール${a[3]}枚）`, attach: a => `${a[0]}：${a[1]}を${a[2]}に付ける`, support: a => `${a[0]}：${a[1]}を使う`,
     oshi: a => `${a[0]}：推しスキル「${a[1]}」（ホロパワー-${a[2]}）`, arts: a => `${a[0]}：${a[1]}の「${a[2]}」→ ${a[3]}に${a[4]}ダメージ${a[5] ? `（特攻+${a[5]}）` : ""}`,
     down: a => `${a[0]}：${a[1]}がダウン`, lose: a => `${a[0]}の負け（${{ life: "ライフ0", stage: "ステージにホロメンがいない", deck: "デッキ切れ", mull: "引き直し6回" }[a[1]] || a[1]}）`,
@@ -26,7 +31,7 @@ const LOG = {
     mullReturn: a => `${a[0]}: ${a[1]} card(s) to deck bottom`, setup: a => `${a[0]}: placed ${a[1]} holomem`,
     turn: a => `── Turn ${a[0]}: ${a[1]} ──`, draw: a => `${a[0]}: draw 1`, cheer: a => `${a[0]}: cheer (${a[1]}) to ${a[2]}`,
     lifeCheer: a => `${a[0]}: life cheer (${a[1]}) to ${a[2]}`, toCenter: a => `${a[0]}: ${a[1]} to center`, collabBack: a => `${a[0]}: collab ${a[1]} back (rested)`,
-    playBack: a => `${a[0]}: ${a[1]} to back`, bloom: a => `${a[0]}: ${a[1]} bloomed to ${a[2]} (${a[3]})`, collab: a => `${a[0]}: ${a[1]} collabs (holo Power +1)`,
+    stage: a => `${a[0]}: Oshi Stage Skill "${a[1]}" (${stageWhat(a[2], "en")})`, playBack: a => `${a[0]}: ${a[1]} to back`, bloom: a => `${a[0]}: ${a[1]} bloomed to ${a[2]} (${a[3]})`, collab: a => `${a[0]}: ${a[1]} collabs (holo Power +1)`,
     baton: a => `${a[0]}: baton pass ${a[1]}→${a[2]} (${a[3]} cheer)`, attach: a => `${a[0]}: attached ${a[1]} to ${a[2]}`, support: a => `${a[0]}: used ${a[1]}`,
     oshi: a => `${a[0]}: oshi skill "${a[1]}" (holo Power -${a[2]})`, arts: a => `${a[0]}: ${a[1]}'s "${a[2]}" → ${a[3]} ${a[4]} dmg${a[5] ? ` (special +${a[5]})` : ""}`,
     down: a => `${a[0]}: ${a[1]} downed`, lose: a => `${a[0]} loses (${{ life: "life 0", stage: "no holomem on stage", deck: "deck out", mull: "6 redraws" }[a[1]] || a[1]})`,
@@ -155,6 +160,11 @@ export class BoardView {
     if (keepH) this.el.style.minHeight = keepH + "px";
     this._renderBoard();
     if (Math.abs(window.scrollY - keepY) > 1) window.scrollTo(0, keepY);
+    // 推しステージスキルが働いたら知らせる
+    const log = this.g.s.log;
+    if (this._seenLog === undefined || this._seenLog > log.length) this._seenLog = Math.max(0, log.length - (this._seenGame === this._gid ? 0 : log.length));
+    for (const e of log.slice(this._seenLog)) if (e.k === "stage") this.app.toast("✨ " + this.fmtLog(e), 4000);
+    this._seenLog = log.length; this._seenGame = this._gid;
     // 配置（準備）の番が来たら、一度だけ自分のステージが見える位置へ
     const pd = this.g && this.g.s.pending[0];
     if (pd && pd.kind === "setup" && (this.cpu === null || pd.p !== this.cpu) && this._setupScrolled !== this._gid + ":" + pd.p) {

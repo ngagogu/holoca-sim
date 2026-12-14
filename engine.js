@@ -241,6 +241,7 @@ export class Game {
       const pd = this.s.pending[0];
       if (pd.kind === "mulligan" && !this.hasDebut(pd.p)) {
         this.s.pending.shift();
+        this.P(pd.p).mullChoice = "forced";
         if (!this._forceMulligan(pd.p)) return;
         if (this.P(pd.p).mull > 0) this.s.pending.unshift({ kind: "mullReturn", p: pd.p, n: this.P(pd.p).mull });
         continue;
@@ -265,6 +266,7 @@ export class Game {
     switch (pd.kind) {
       case "mulligan": {
         this.s.pending.shift();
+        p.mullChoice = ch.mull ? "mull" : "keep";
         if (ch.mull) {
           p.freeMull = true; this._redraw(pd.p); this.log("mullFree", p.name);
           if (!this._forceMulligan(pd.p)) return this.ok();
@@ -324,6 +326,9 @@ export class Game {
       const pi = s.active, p = this.P(pi);
       switch (s.step) {
         case "setup":
+          // ゲーム開始前（デビュー配置の後）に働く推しステージスキル
+          if (!s.solo) { this._stage("gameStart", s.first); this._stage("gameStart", 1 - s.first); } else this._stage("gameStart", 0);
+          if (s.step === "over") return;
           s.turn = 1; s.active = s.first; this.P(s.first).turns = 1; s.step = "resetActive";
           this.log("turn", s.turn, this.P(s.first).name);
           break;
@@ -348,6 +353,8 @@ export class Game {
         case "main": case "performance":
           return;
         case "end":
+          this._stage("turnEnd", pi);
+          if (s.step === "over") return;
           s.mods = s.mods.filter(m => m.turn !== s.turn);
           this._needCenter(pi);
           s.step = "pass"; break;
@@ -388,6 +395,71 @@ export class Game {
     this.s.step = "over"; this.s.winner = 1 - pi; this.s.pending = [];
     this.log("lose", this.P(pi).name, why);
   }
+  // ------------------------------------------------------------ 推しステージスキル（条件を満たすと自動で働く）
+  stageSkill(pi) {
+    const d = this.def(this.P(pi).oshi);
+    return (d && (d.skills || []).find(s => s.kind === "stage")) || null;
+  }
+  hasName(d, n) { return !!d && (d.name === n || (d.extra || "").includes("〈" + n + "〉")); }
+  /** 起きたこと（trigger）に合う推しステージスキルを処理する。対応していない文は何もしない */
+  _stage(trigger, pi, ctx = {}) {
+    if (pi === null || pi === undefined || this.s.step === "over") return;
+    const sk = this.stageSkill(pi); if (!sk) return;
+    const txt = String(sk.text || "").normalize("NFKC");
+    const p = this.P(pi), done = what => this.log("stage", p.name, sk.name, what);
+    const topToHolo = n => { let k = 0; for (; k < n && p.deck.length; k++) p.holopower.unshift(p.deck.shift()); return k; };
+    let m;
+    if (trigger === "gameStart" && (m = txt.match(/^ゲーム開始前に、自分のデッキの上から(\d+)枚をホロパワーにする/))) {
+      done(`holopower+${topToHolo(+m[1])}`);
+    }
+    if (trigger === "baton" && (m = txt.match(/^自分の〈([^〉]+)〉がバトンタッチした時、自分のデッキの上から(\d+)枚をホロパワーにする/))) {
+      if (ctx.h && this.hasName(this.top(ctx.h), m[1])) done(`holopower+${topToHolo(+m[2])}`);
+    }
+    if (trigger === "turnEnd") {
+      if ((m = txt.match(/^自分のターンが終了する時、自分のセンターホロメンとコラボホロメンが〈([^〉]+)〉なら、自分のデッキの上から(\d+)枚をホロパワーにする。(?:さらに、自分のステージに2ndホロメンがいるなら、自分のデッキを(\d+)枚引く。)?/))) {
+        if (p.center && p.collab && this.hasName(this.top(p.center), m[1]) && this.hasName(this.top(p.collab), m[1])) {
+          let what = `holopower+${topToHolo(+m[2])}`;
+          if (m[3] && this.allH(pi).some(h => this.top(h).bloom === "2nd")) { this._draw(pi, +m[3]); what += ` draw${m[3]}`; }
+          done(what);
+        }
+      }
+      if ((m = txt.match(/^自分のターンが終了する時、自分のライフの上から(\d+)枚をエールデッキの下に戻す。(?:自分のライフが(\d+)以下で、自分のコラボが〈([^〉]+)〉なら、戻さない。)?/))) {
+        const keep = m[2] && p.life.length <= +m[2] && p.collab && this.hasName(this.top(p.collab), m[3]);
+        if (!keep) { let k = 0; for (; k < +m[1] && p.life.length; k++) p.cheerDeck.push(p.life.shift()); if (k) { p.lifeLost = (p.lifeLost || 0) + k; done(`life-${k}`); } }
+      }
+    }
+    if (trigger === "collab" && (m = txt.match(/^自分のホロメンがコラボした時、自分のセンターが〈([^〉]+)〉なら、自分のエールデッキの上から(\d+)枚を自分のコラボホロメンに送る/))) {
+      if (p.center && p.collab && this.hasName(this.top(p.center), m[1])) {
+        let k = 0; for (; k < +m[2] && p.cheerDeck.length; k++) p.collab.cheers.push(p.cheerDeck.shift());
+        if (k) done(`cheer+${k}`);
+      }
+    }
+    if (trigger === "attach" && (m = txt.match(/^自分の(#\S+?)を持つツールを、〈([^〉]+)〉に付けた時、自分のデッキを(\d+)枚引く/))) {
+      const sd = ctx.card && this.def(ctx.card);
+      if (sd && sd.sub === "tool" && (sd.tags || []).includes(m[1]) && ctx.h && this.hasName(this.top(ctx.h), m[2])) { this._draw(pi, +m[3]); done(`draw${m[3]}`); }
+    }
+    if (trigger === "support" && (m = txt.match(/^自分が〈([^〉]+)〉を使った時、自分のエールデッキの上から(\d+)枚を自分の〈([^〉]+)〉に送る。(?:さらに、自分のステージに2ndホロメンがいるなら、自分のデッキを(\d+)枚引く。)?/))) {
+      const sd = ctx.card && this.def(ctx.card);
+      const to = this.allH(pi).find(h => this.hasName(this.top(h), m[3]));
+      if (sd && sd.name === m[1]) {
+        let what = "";
+        if (to) { let k = 0; for (; k < +m[2] && p.cheerDeck.length; k++) to.cheers.push(p.cheerDeck.shift()); if (k) what += `cheer+${k}`; }
+        if (m[4] && this.allH(pi).some(h => this.top(h).bloom === "2nd")) { this._draw(pi, +m[4]); what += ` draw${m[4]}`; }
+        if (what) done(what.trim());
+      }
+    }
+    this._checkWin();
+  }
+  /** 推しステージスキルによる、ホロメンのアーツ+（常に働くもの） */
+  stageArts(pi, h) {
+    const sk = this.stageSkill(pi); if (!sk) return 0;
+    const txt = String(sk.text || "").normalize("NFKC");
+    const m = txt.match(/^自分のステージの〈([^〉]+)〉全員のアーツ\+(\d+)。(?:自分のアーカイブに(#\S+?)を持つサポートが(\d+)枚以上あるなら、かわりに、自分のステージの〈[^〉]+〉全員のアーツ\+(\d+)。)?/);
+    if (!m || !this.hasName(this.top(h), m[1])) return 0;
+    if (m[3] && this.P(pi).archive.filter(id => { const d = this.def(id); return d.type === "support" && (d.tags || []).includes(m[3]); }).length >= +m[4]) return +m[5];
+    return +m[2];
+  }
+
   _checkWin() {
     if (this.s.step === "over" || this.s.step === "setup") return;
     for (let pi = 0; pi < this.s.players.length; pi++) {
@@ -541,7 +613,7 @@ export class Game {
     let dmg = a.dmg || 0, tk = 0;
     const tcol = g ? (this.top(g.h).color || []) : [];
     for (const x of a.tokkou || []) if (tcol.includes(x.color)) tk += x.val;
-    const mod = this.s.mods.filter(m => m.turn === this.s.turn && (m.hid === hid)).reduce((s, m) => s + m.val, 0) + this.passive(f.h).arts;
+    const mod = this.s.mods.filter(m => m.turn === this.s.turn && (m.hid === hid)).reduce((s, m) => s + m.val, 0) + this.passive(f.h).arts + this.stageArts(f.pi, f.h);
     return { base: dmg, tokkou: tk, mod, bonus, total: Math.max(0, dmg + tk + mod + bonus) };
   }
 
@@ -572,6 +644,7 @@ export class Game {
     if (p.collab) this._setPos(f.pi, p.collab, "back");
     this._setPos(f.pi, f.h, "collab");
     this.log("collab", p.name, this.top(f.h).name);
+    this._stage("collab", f.pi, { h: f.h });
     return this.ok({ hid, effects: (this.top(f.h).keywords || []).filter(k => k.kind === "collab") });
   }
   baton(hid, payIds) {
@@ -587,6 +660,7 @@ export class Game {
     this._setPos(f.pi, f.h, "center");
     p.batonTurn = this.s.turn;
     this.log("baton", p.name, this.top(c).name, this.top(f.h).name, pay.length);
+    this._stage("baton", f.pi, { h: c });
     return this.ok();
   }
   useSupport(id, hid) {
@@ -597,10 +671,12 @@ export class Game {
     if (this.supportNeedsTarget(id)) {
       const f = this.findH(hid); f.h.support.push(id);
       this.log("attach", p.name, d.name, this.top(f.h).name);
+      this._stage("attach", L.pi, { h: f.h, card: id });
     } else {
       p.archive.push(id);
       this.log("support", p.name, d.name);
     }
+    this._stage("support", L.pi, { card: id });
     return this.ok({ text: d.text });
   }
   useOshi(pi, kind, x) {

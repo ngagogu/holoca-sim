@@ -250,3 +250,47 @@ test("推しステージスキルは推しスキルとして使えない", () =>
   assert.ok(g.canOshi(0, "oshi").ok, "ステージスキルを押しても推しスキルは使える");
   d.skills = d.skills.filter(s => s.kind !== "stage");
 });
+
+test("マリガンは先攻から決め、決めた内容が残る", async () => {
+  const { Game } = await import("./engine.js");
+  const cards = [
+    { no: "O", name: "o", type: "oshi", color: ["white"], life: 5, skills: [] },
+    { no: "D", name: "d", type: "holomem", color: ["white"], hp: 100, bloom: "Debut", arts: [] },
+    { no: "C", name: "c", type: "cheer", color: ["white"] },
+  ];
+  const db = { m: new Map(cards.map(c => [c.no, c])), get(no) { return this.m.get(no); } };
+  const deck = { oshi: "O", main: { D: 50 }, cheer: { C: 20 } };
+  const g = new Game(db, [deck, deck], { first: 1, seed: 1 });
+  g.start();
+  assert.equal(g.s.pending[0].kind, "mulligan");
+  assert.equal(g.s.pending[0].p, 1);          // 先攻（プレイヤー2）が先
+  g.resolve({ mull: false });
+  assert.equal(g.P(1).mullChoice, "keep");
+  assert.equal(g.s.pending[0].p, 0);          // 次に後攻
+  g.resolve({ mull: true });
+  assert.equal(g.P(0).mullChoice, "mull");
+});
+
+test("推しステージスキル：ゲーム開始前にデッキの上から10枚をホロパワーに（らでん）", async () => {
+  const { Game } = await import("./engine.js");
+  const cards = [
+    { no: "R", name: "儒烏風亭らでん", type: "oshi", color: ["blue"], life: 5, skills: [{ kind: "stage", name: "知識あふれる文化人", text: "ゲーム開始前に、自分のデッキの上から10枚をホロパワーにする（ホロパワーは1枚ずつ置く）。" }] },
+    { no: "O", name: "o", type: "oshi", color: ["white"], life: 5, skills: [] },
+    { no: "D", name: "d", type: "holomem", color: ["blue"], hp: 100, bloom: "Debut", arts: [] },
+    { no: "C", name: "c", type: "cheer", color: ["blue"] },
+  ];
+  const db = { m: new Map(cards.map(c => [c.no, c])), get(no) { return this.m.get(no); } };
+  const g = new Game(db, [{ oshi: "R", main: { D: 50 }, cheer: { C: 20 } }, { oshi: "O", main: { D: 50 }, cheer: { C: 20 } }], { first: 0, seed: 2 });
+  g.start();
+  while (g.s.pending.length) {
+    const pd = g.s.pending[0];
+    if (pd.kind === "mulligan") g.resolve({ mull: false });
+    else if (pd.kind === "setup") g.resolve({ center: g.P(pd.p).hand[0], back: [] });
+    else g.resolve({ hid: g.allH(pd.p)[0].hid });
+  }
+  assert.equal(g.P(0).holopower.length, 10);
+  assert.equal(g.P(1).holopower.length, 0);
+  assert.ok(g.s.log.some(e => e.k === "stage"));
+  // 50 - 7（手札）- 10 - 1（1ターン目のドロー）+ 1（センターに出した分は手札から）
+  assert.equal(g.P(0).deck.length, 50 - 7 - 10 - 1);
+});
