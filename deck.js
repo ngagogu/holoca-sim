@@ -70,7 +70,7 @@ export function autoDeck(db, code) {
   }
   if (n < 50) {  // 足りなければ Debut を何枚でも入れられるカードなどで埋める
     const filler = db.cards.filter(c => c.type === "holomem" && c.bloom === "Debut" && fit(c));
-    for (const c of filler) { if (n >= 50) break; const cap = c.any ? 50 : 4; const add = Math.min(cap - (main[c.no] || 0), 50 - n); if (add > 0) { main[c.no] = (main[c.no] || 0) + add; n += add; } }
+    for (const c of filler) { if (n >= 50) break; const cap = Math.min(50, copyCap(c)); const add = Math.min(cap - (main[c.no] || 0), 50 - n); if (add > 0) { main[c.no] = (main[c.no] || 0) + add; n += add; } }
   }
   const cheers = db.cards.filter(c => c.type === "cheer" && (c.color || []).some(x => cols.has(x)) && db.basePrint(c.no) && db.basePrint(c.no).rare === "C");
   const cheer = {};
@@ -85,7 +85,15 @@ export function deckEq(a, b) {
   return n(a) === n(b);
 }
 /** 保存できない理由（枚数オーバー）。無ければ null */
-export function saveBlock(d) {
+/** 同じカードナンバーを入れられる上限（制限カードはその枚数、「何枚でも入れられる」Debut は上限なし、それ以外は4枚） */
+export function copyCap(c) {
+  if (!c || c.type === "cheer" || c.type === "oshi") return Infinity;
+  if (RESTRICTED[c.no] !== undefined) return RESTRICTED[c.no];
+  return c.any ? Infinity : 4;
+}
+
+export function saveBlock(d, db) {
+  if (db) for (const [no, n] of Object.entries(d.main || {})) { const c = db.get(no); if (c && n > copyCap(c)) return RESTRICTED[no] !== undefined ? t("v_restricted", c.name, RESTRICTED[no]) : t("v_four", c.name); }
   const nm = count(d.main), nc = count(d.cheer);
   if (nm > 50) return t("over_main", nm - 50);
   if (nc > 20) return t("over_cheer", nc - 20);
@@ -430,7 +438,7 @@ export class DeckView {
     grid.innerHTML = list.slice(0, this.limit).map(c => {
       const n = this.inDeck(c.no);
       const bar = c.type === "oshi" ? (n ? `<div class="tbar on"><b>✓ ${esc(t("oshiSlot"))}</b></div>` : "")
-        : `<div class="tbar${n ? " on" : ""}"><button class="tm"${n ? "" : " disabled"}>−</button><b>${n}</b><button class="tp">＋</button>${c.type === "cheer" ? cheerBtn(c, n) : `<button class="t4" data-n="${c.any ? n + 4 : 4}">4</button>`}</div>`;
+        : `<div class="tbar${n ? " on" : ""}"><button class="tm"${n ? "" : " disabled"}>−</button><b>${n}</b><button class="tp"${n >= copyCap(c) ? " disabled" : ""}>＋</button>${c.type === "cheer" ? cheerBtn(c, n) : (() => { const cap = copyCap(c); const v = cap === Infinity ? n + 4 : cap; return `<button class="t4" data-n="${v}"${cap !== Infinity && n >= cap ? " disabled" : ""}>${cap === Infinity ? "+4" : cap}</button>`; })()}</div>`;
       return `<div class="tile${n ? " in" : ""}" data-no="${esc(c.no)}" title="${esc(c.name)}">${cardImgHTML(db, c.no)}<button class="info-btn" aria-label="info">i</button>${bar}</div>`;
     }).join("");
     const mb = this.el.querySelector("#dmore");
@@ -454,6 +462,13 @@ export class DeckView {
       if (!was && d.oshi && this.f.kind === "oshi") { this.f.kind = ""; this.changed(); this.render(); this.app.toast(t("afterOshi")); return; }
     } else {
       const box = c.type === "cheer" ? d.cheer : d.main;
+      const cap = copyCap(c);
+      if (n > 0 && (box[no] || 0) + n > cap) {
+        // ルール上、同じカードナンバーは4枚まで（「何枚でも入れられる」Debut を除く）
+        this.app.toast("✕ " + (RESTRICTED[no] !== undefined ? t("v_restricted", c.name, cap) : t("v_four", c.name)));
+        if ((box[no] || 0) >= cap) return;
+        n = cap - (box[no] || 0);
+      }
       box[no] = Math.max(0, (box[no] || 0) + n);
       if (!box[no]) delete box[no];
     }
@@ -462,6 +477,7 @@ export class DeckView {
   setCount(no, n) {
     const c = this.app.db.get(no), d = this.app.deck; if (!c || c.type === "oshi") return;
     const box = c.type === "cheer" ? d.cheer : d.main;
+    n = Math.min(n, copyCap(c));
     if (n > 0) box[no] = n; else delete box[no];
     this.changed();
   }
@@ -485,7 +501,7 @@ export class DeckView {
     const saved = all.filter(x => (x.edition || "ja") === this.app.edition).sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
     const cur = d.id && all.find(x => x.id === d.id);
     const dirty = !cur || !deckEq(cur.deck, d);
-    const block = saveBlock(d);
+    const block = saveBlock(d, this.app.db);
     const nm = count(d.main), nc = count(d.cheer);
     const row = (no, n, zone) => {
       const c = db.get(no);
@@ -636,7 +652,7 @@ export class DeckView {
     });
     on("sImport", () => { this.el.querySelector("#dfile").click(); });
     const doSave = asNew => {
-      if (saveBlock(d)) { this.app.toast("✕ " + saveBlock(d)); return; }
+      if (saveBlock(d, this.app.db)) { this.app.toast("✕ " + saveBlock(d, this.app.db)); return; }
       if (!d.name) { const nn = prompt(t("deckName"), (d.oshi && (db.get(d.oshi) || {}).name) || ""); if (nn === null) return; d.name = nn; }
       d.id = saveDeck(d, this.app.edition, asNew);
       this.showSaved = true;
