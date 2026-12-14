@@ -92,6 +92,7 @@ export function parseHolo(phrase) {
   return out;
 }
 const POSMAP = { センター: "center", コラボ: "collab", バック: "back" };
+const ZONE_JA = { deck: "デッキ", archive: "アーカイブ", holopower: "ホロパワー", cheerDeck: "エールデッキ", hand: "手札" };
 
 // ------------------------------------------------------------ 文 → 手順
 /**
@@ -391,7 +392,9 @@ export async function runSteps(g, steps, ctx, ui) {
         const cands = zone.filter(id => st.filter(g.def(id)));
         if (!cands.length) { await ui.toast(`該当なし：${st.desc || ""}`); break; }
         const max = Math.min(st.n, cands.length);
-        const ids = await ui.chooseCards(`${st.desc || "カード"}を${st.n >= 99 ? "好きな枚数" : st.n + "枚まで"}選ぶ`, cands, st.optional || st.from === "deck" ? 0 : st.min != null ? Math.min(st.min, max) : (st.n >= 99 ? 0 : Math.min(1, max)), max);
+        // 対象以外のカードも見せる（対象を先に、ほかは選べない状態で後ろに並べる）
+        const all = [...cands, ...zone.filter(id => !cands.includes(id))];
+        const ids = await ui.chooseCards(`${st.desc || "カード"}を${st.n >= 99 ? "好きな枚数" : st.n + "枚まで"}選ぶ（${ZONE_JA[st.from] || ""}）`, all, st.optional || st.from === "deck" ? 0 : st.min != null ? Math.min(st.min, max) : (st.n >= 99 ? 0 : Math.min(1, max)), max, cands);
         for (const id of ids) {
           if (st.to === "hand" || st.to === "deckBottom") g.mMove(id, st.to, pi);
           else if (st.to === "stage") g.mPlaceH(id, "back");
@@ -431,7 +434,8 @@ export async function runSteps(g, steps, ctx, ui) {
             const zone = st.from === "cheerDeck" ? g.P(pi).cheerDeck : g.P(pi).archive;
             const cands = zone.filter(id => st.filter(g.def(id)));
             if (!cands.length) break;
-            const pick = await ui.chooseCards("送るエールを選ぶ", cands, st.optional || st.n >= 99 ? 0 : 1, 1);
+            const all = [...cands, ...zone.filter(id => !cands.includes(id))];
+            const pick = await ui.chooseCards(`送るエールを選ぶ（${ZONE_JA[st.from] || ""}）`, all, st.optional || st.n >= 99 ? 0 : 1, 1, cands);
             card = pick[0];
           }
           if (!card) break;

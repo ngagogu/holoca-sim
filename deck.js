@@ -358,10 +358,17 @@ export class DeckView {
     this.renderGuide();
     const list = this.list();
     this.el.querySelector("#dhint").textContent = `${t("results", list.length)}｜${t("clickAdd")}`;
+    const cheerTotal = count(this.app.deck.cheer || {});
+    // エールの一括ボタン：他のエールが無ければ20枚、あれば残りの枚数をまとめて入れる
+    const cheerBtn = (c, n) => {
+      const others = cheerTotal - n, target = others > 0 && others < 20 ? 20 - others : 20;
+      const full = target === n;
+      return `<button class="t4" data-n="${target}"${full ? " disabled" : ""} title="${esc(others > 0 && others < 20 ? t("cheerFillRest", target - n) : t("cheerFill20"))}">${others > 0 && others < 20 ? esc(t("cheerRest")) : "20"}</button>`;
+    };
     grid.innerHTML = list.slice(0, this.limit).map(c => {
       const n = this.inDeck(c.no);
       const bar = c.type === "oshi" ? (n ? `<div class="tbar on"><b>✓ ${esc(t("oshiSlot"))}</b></div>` : "")
-        : `<div class="tbar${n ? " on" : ""}"><button class="tm"${n ? "" : " disabled"}>−</button><b>${n}</b><button class="tp">＋</button><button class="t4" data-n="${c.type === "cheer" ? 10 : (c.any ? n + 4 : 4)}">${c.type === "cheer" ? "10" : "4"}</button></div>`;
+        : `<div class="tbar${n ? " on" : ""}"><button class="tm"${n ? "" : " disabled"}>−</button><b>${n}</b><button class="tp">＋</button>${c.type === "cheer" ? cheerBtn(c, n) : `<button class="t4" data-n="${c.any ? n + 4 : 4}">4</button>`}</div>`;
       return `<div class="tile${n ? " in" : ""}" data-no="${esc(c.no)}" title="${esc(c.name)}">${cardImgHTML(db, c.no)}<button class="info-btn" aria-label="info">i</button>${bar}</div>`;
     }).join("");
     this.el.querySelector("#dmore").hidden = list.length <= this.limit;
@@ -457,7 +464,7 @@ export class DeckView {
       <div class="curbox">
         <div class="curhd"><b>✏️ ${esc(t("editingDeck"))}</b>${status}</div>
         <div class="currow">
-          <input id="dname" placeholder="${esc(t("deckName"))}" value="${esc(d.name || "")}">
+          <input id="dtitle" placeholder="${esc(t("deckName"))}" value="${esc(d.name || "")}">
           <button id="dsave"${block ? " disabled" : ""}>${esc(cur ? t("overwrite") : t("saveDeck"))}</button>
           ${cur ? `<button id="dsaveas" class="ghostb"${block ? " disabled" : ""}>${esc(t("saveAs"))}</button>` : ""}
         </div>
@@ -513,8 +520,8 @@ export class DeckView {
       this._closeMenus = e => { if (!e.target.closest("details.smore, details.sbk")) this.el.querySelectorAll("details.smore[open], details.sbk[open]").forEach(m => { m.open = false; }); };
       document.addEventListener("click", this._closeMenus);
     }
-    q("dname").addEventListener("input", e => { d.name = e.target.value; autosave(this.app.edition, d); });
-    q("dname").addEventListener("change", () => this.renderDeck());
+    q("dtitle").addEventListener("input", e => { d.name = e.target.value; autosave(this.app.edition, d); });
+    q("dtitle").addEventListener("change", () => this.renderDeck());
     pane.querySelectorAll(".dlist li[data-no]").forEach(li => {
       const no = li.dataset.no;
       li.querySelector(".cn").addEventListener("click", e => { e.preventDefault(); this.app.showCard(no); });

@@ -472,7 +472,7 @@ export class BoardView {
     const cpu = this.cpuPoint(ctx.pi);
     this.fx = { label, cpu }; g._quiet = true;
     this.closeMenu(); this.render();
-    try { ctx = await runSteps(g, prog.steps, ctx, cpu ? this.autoUI() : this.fxUI()); }
+    try { ctx = await runSteps(g, prog.steps, ctx, cpu ? this.autoUI() : this.fxUI(ctx.pi)); }
     catch (e) { console.error(e); this.app.toast("✕ " + e.message); }
     finally { g._quiet = false; this.fx = null; this.fxManual = null; this.pick = null; }
     this.render();
@@ -483,7 +483,7 @@ export class BoardView {
   }
   async precheckText(text, ctx) {
     if (!this.fxOn() || !text) return true;
-    const pc = await precheck(this.g, compile(text).steps, ctx, this.fxUI());
+    const pc = await precheck(this.g, compile(text).steps, ctx, this.fxUI(ctx.pi));
     if (!pc.ok) this.app.toast("✕ " + t("fxCant") + "\n" + pc.text, 4000);
     return pc.ok;
   }
@@ -522,8 +522,41 @@ export class BoardView {
     this.app.toast(`${a.name}：${parts.join(" ")} = ${d.total}${r.down ? "｜" + t("fxDown") : ""}`, 3500);
   }
   /** 人が選ぶ画面 */
-  fxUI() {
+  /** 効果の選択画面の中で、手札・ステージ（自分・相手）を確認するためのタブ */
+  peekHTML(pi) {
+    const g = this.g, db = this.app.db, opp = g.opp(pi);
+    const P = g.P(pi);
+    const holo = (q, h, pos) => {
+      const d = g.top(h), hp = g.hpOf(h);
+      const cheers = {}; h.cheers.forEach(id => { const c = g.cheerColor(id); cheers[c] = (cheers[c] || 0) + 1; });
+      const ch = Object.entries(cheers).map(([c, n]) => `<span class="dot c-${c}"></span>${n}`).join(" ");
+      const sup = h.support.map(id => g.def(id).name).join("・");
+      return `<div class="pkc${h.rest ? " rest" : ""}"><div class="pkpos">${esc(pos)}${h.rest ? "（" + esc(t("rested")) + "）" : ""}</div>${cardImgHTML(db, g.s.cards[h.cards.at(-1)].no)}
+        <small><b>HP ${Math.max(0, hp - h.dmg)}/${hp}</b>${d.bloom ? "｜" + esc(d.bloom) : ""}</small><small>${esc(t("z_cheer"))} ${ch || "0"}</small>${sup ? `<small class="pksup">${esc(sup)}</small>` : ""}</div>`;
+    };
+    const stage = q => {
+      const Q = g.P(q), out = [];
+      if (Q.center) out.push(holo(q, Q.center, t("center")));
+      if (Q.collab) out.push(holo(q, Q.collab, t("collab")));
+      Q.back.forEach(h => out.push(holo(q, h, t("back"))));
+      const info = `${esc(t("z_life"))} ${Q.life.length}｜${esc(t("z_deck"))} ${Q.deck.length}｜${esc(t("z_holo"))} ${Q.holopower.length}｜${esc(t("z_arch"))} ${Q.archive.length}｜${esc(t("hand"))} ${Q.hand.length}`;
+      return `<p class="small muted">${info}</p><div class="pkgrid">${out.join("") || `<span class="muted">—</span>`}</div>`;
+    };
+    const hand = `<div class="pkgrid">${P.hand.map(id => `<div class="pkc">${cardImgHTML(db, g.s.cards[id].no)}<small>${esc(g.def(id).name)}</small></div>`).join("") || `<span class="muted">—</span>`}</div>`;
+    const tabs = [["fxsel", t("fxTabPick")], ["fxhand", `${t("hand")} ${P.hand.length}`], ["fxme", t("fxTabMine")]];
+    if (opp !== null) tabs.push(["fxopp", t("fxTabOpp")]);
+    return {
+      tabs: `<div class="pktabs">${tabs.map(([k, l], i) => `<button type="button" data-p="${k}"${i ? "" : ' class="on"'}>${esc(l)}</button>`).join("")}</div>`,
+      panels: `<div class="pkp" data-p="fxhand" hidden>${hand}</div><div class="pkp" data-p="fxme" hidden>${stage(pi)}</div>${opp !== null ? `<div class="pkp" data-p="fxopp" hidden>${stage(opp)}</div>` : ""}`,
+      bind: body => body.querySelectorAll(".pktabs button").forEach(b => b.addEventListener("click", () => {
+        body.querySelectorAll(".pktabs button").forEach(x => x.classList.toggle("on", x === b));
+        body.querySelectorAll(".pkp").forEach(p => { p.hidden = p.dataset.p !== b.dataset.p; });
+      })),
+    };
+  }
+  fxUI(pi) {
     const g = this.g, db = this.app.db, dlg = document.getElementById("modal");
+    const pk = () => (pi === 0 || pi === 1) ? this.peekHTML(pi) : null;
     const modalPromise = (html, bind, def) => new Promise(res => {
       let done = false;
       const finish = v => { if (done) return; done = true; dlg.removeEventListener("close", onClose); res(v); if (dlg.open) this.app.closeModal(); };
@@ -536,9 +569,12 @@ export class BoardView {
         if (!ids.length || max <= 0) return Promise.resolve([]);
         const ok = new Set(selectable || ids);
         const sel = new Set();
-        const html = `${head(title)}<div class="fxcards">${ids.map(id => `<button type="button" class="fxc${ok.has(id) ? "" : " dim"}" data-id="${id}"${ok.has(id) ? "" : " disabled"}>${cardImgHTML(db, g.s.cards[id].no)}<small>${esc(g.def(id).name)}</small></button>`).join("")}</div>
+        const cnt = selectable ? `<p class="small fxcnt">${esc(t("fxCount", ok.size, ids.length))}</p>` : "";
+        const p = pk();
+        const html = `${head(title)}${p ? p.tabs : ""}<div class="pkp" data-p="fxsel">${cnt}<div class="fxcards">${ids.map(id => `<button type="button" class="fxc${ok.has(id) ? "" : " dim"}" data-id="${id}"${ok.has(id) ? "" : " disabled"}>${cardImgHTML(db, g.s.cards[id].no)}<small>${esc(g.def(id).name)}</small></button>`).join("")}</div></div>${p ? p.panels : ""}
           <div class="fxbar"><span id="fxn"></span><button type="button" id="fxok">${esc(t("ok"))}</button></div>`;
         return modalPromise(html, (body, finish) => {
+          if (p) p.bind(body);
           const upd = () => { body.querySelector("#fxn").textContent = `${sel.size} / ${max >= 99 ? t("fxAny") : max}${min ? "（" + t("fxMin", min) + "）" : ""}`; body.querySelector("#fxok").disabled = sel.size < min || sel.size > max; };
           body.querySelectorAll(".fxc").forEach(b => b.addEventListener("click", () => {
             const id = b.dataset.id;
@@ -560,9 +596,12 @@ export class BoardView {
         };
         next();
       }),
-      ask: (title, opts) => modalPromise(`${head(title)}<div class="fxask">${opts.map((o, i) => `<button type="button" data-i="${i}"${i ? ' class="ghost"' : ""}>${esc(o)}</button>`).join("")}</div>`,
-        (body, finish) => body.querySelectorAll(".fxask button").forEach(b => b.addEventListener("click", () => finish(opts[+b.dataset.i]))),
-        () => opts[opts.length - 1]),
+      ask: (title, opts) => {
+        const p = pk();
+        return modalPromise(`${head(title)}${p ? p.tabs : ""}<div class="pkp" data-p="fxsel"></div>${p ? p.panels : ""}<div class="fxask">${opts.map((o, i) => `<button type="button" data-i="${i}"${i ? ' class="ghost"' : ""}>${esc(o)}</button>`).join("")}</div>`,
+          (body, finish) => { if (p) p.bind(body); body.querySelectorAll(".fxask button").forEach(b => b.addEventListener("click", () => finish(opts[+b.dataset.i]))); },
+          () => opts[opts.length - 1]);
+      },
       manual: text => new Promise(res => { this.fxManual = { text, done: res }; this.render(); }),
       toast: msg => { this.app.toast(msg); return Promise.resolve(); },
     };

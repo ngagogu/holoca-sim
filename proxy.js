@@ -196,7 +196,7 @@ export function openProxyEditor(app, card, onChange, isNew) {
         <p class="small muted">${esc(t("pxImageNote"))}</p></div>
       <div class="pxfields">
         <div class="row wrap"><label>${esc(t("pxNo"))}<input id="fNo" value="${esc(c.no)}" placeholder="hBP10-001" required></label>
-          <label>${esc(t("pxName"))}<input id="fName" value="${esc(c.name)}" required></label>
+          <label>${esc(t("pxName"))}<input id="fCardTitle" value="${esc(c.name)}" required></label>
           <label>${esc(t("rarity"))}<input id="fRare" class="num" value="${esc(c.rare || "")}" placeholder="RR"></label></div>
         <div class="row wrap"><label>${esc(t("pxType"))}<select id="fType">${TYPES.map(([k]) => `<option value="${k}"${k === tk ? " selected" : ""}>${esc(t(k))}</option>`).join("")}</select></label>
           <label class="chk" data-for="support"><input id="fLim" type="checkbox"${c.limited ? " checked" : ""}>LIMITED</label></div>
@@ -228,7 +228,7 @@ export function openProxyEditor(app, card, onChange, isNew) {
     const prev = async () => {
       let src = cropped;
       if (!src && !removeImg) { const imgs = await loadImages(ed); src = imgs[origNo || c._copyImgFrom || ""] || ""; }
-      q("#pxPrev").innerHTML = `<div class="cimg">${src ? `<img src="${src}" alt="">` : ""}<div class="fb"><b>${esc(q("#fName").value || "?")}</b><small>${esc(q("#fNo").value)}</small></div><span class="pxb">PROXY</span></div>`;
+      q("#pxPrev").innerHTML = `<div class="cimg">${src ? `<img src="${src}" alt="">` : ""}<div class="fb"><b>${esc(q("#fCardTitle").value || "?")}</b><small>${esc(q("#fNo").value)}</small></div><span class="pxb">PROXY</span></div>`;
     };
     const showFor = () => {
       const k = q("#fType").value;
@@ -236,7 +236,7 @@ export function openProxyEditor(app, card, onChange, isNew) {
       body.querySelectorAll("[data-for]").forEach(el => { el.hidden = !el.dataset.for.split(" ").includes(kind); });
     };
     q("#fType").addEventListener("change", showFor); showFor(); prev();
-    q("#fName").addEventListener("input", prev);
+    q("#fCardTitle").addEventListener("input", prev);
     // エールのコスト入力
     body.addEventListener("click", e => {
       const b = e.target.closest(".cbtn, .cclr"); if (!b) return;
@@ -261,7 +261,7 @@ export function openProxyEditor(app, card, onChange, isNew) {
       e.target.value = "";
     });
     q("#fSave").addEventListener("click", async () => {
-      const no = q("#fNo").value.trim().normalize("NFKC"), name = q("#fName").value.trim();
+      const no = q("#fNo").value.trim().normalize("NFKC"), name = q("#fCardTitle").value.trim();
       if (!no || !name) { q("#fErr").textContent = t("pxNeed"); return; }
       if (app.db.cards.some(x => x.no === no && !x.proxy)) { q("#fErr").textContent = t("pxExists"); return; }
       const list = loadProxies(ed);

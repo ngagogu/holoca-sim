@@ -168,13 +168,35 @@ export async function loadRates() {
 }
 
 // カード画像（読めないときは文字のカードにする）
+/**
+ * カード画像の読み込みに失敗したら、少し待って取り直す（最大3回）。
+ * 一度に多くの画像を読むとき・通信が不安定なとき・公式に画像が上がる前の失敗が残っているときの対策。
+ */
+if (typeof window !== "undefined") {
+  window.__imgRetry = img => {
+    const base = img.dataset.src || img.getAttribute("src") || "";
+    const n = +(img.dataset.retry || 0);
+    if (n >= 3 || base.startsWith("data:") || base.startsWith("blob:")) { img.remove(); return; }
+    img.dataset.src = base;
+    img.dataset.retry = String(n + 1);
+    img.style.visibility = "hidden";        // 取り直す間は文字の表示を見せる
+    setTimeout(() => {
+      if (!img.isConnected) return;
+      img.loading = "eager";
+      img.src = base + (base.includes("?") ? "&" : "?") + "r=" + (n + 1) + Date.now().toString(36).slice(-4);
+    }, 800 * (n + 1) + Math.random() * 500);
+  };
+  // 通信が戻ったら、表示できていない画像をもう一度読む
+  window.addEventListener("online", () => document.querySelectorAll(".cimg img").forEach(im => { if (!im.complete || !im.naturalWidth) { im.dataset.retry = "0"; window.__imgRetry(im); } }));
+}
+
 export function cardImgHTML(db, no, opts = {}) {
   const c = db.get(no);
   const src = opts.print ? db.img(opts.print) : db.img(no);
   const name = c ? c.name : no;
   const alt = esc(name);
   const fallback = c ? fallbackHTML(c) : esc(no);
-  return `<div class="cimg ${opts.cls || ""}" data-no="${esc(no)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${alt}" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<div class="fb">${fallback}</div>${c && c.proxy ? `<span class="pxb">PROXY</span>` : ""}</div>`;
+  return `<div class="cimg ${opts.cls || ""}" data-no="${esc(no)}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${alt}" referrerpolicy="no-referrer" onload="this.style.visibility=''" onerror="window.__imgRetry?__imgRetry(this):this.remove()">` : ""}<div class="fb">${fallback}</div>${c && c.proxy ? `<span class="pxb">PROXY</span>` : ""}</div>`;
 }
 
 function fallbackHTML(c) {

@@ -584,7 +584,7 @@ details.saved .sumcur { overflow: hidden; text-overflow: ellipsis; white-space: 
 .curhd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 6px; }
 .curhd span { font-size: 12px; }
 .currow { display: flex; gap: 6px; align-items: center; }
-.currow #dname { flex: 1; min-width: 0; }
+.currow #dtitle { flex: 1; min-width: 0; }
 .currow button { flex: none; }
 .ghostb { background: transparent !important; color: var(--accent) !important; border: 1px solid var(--accent) !important; }
 @media (pointer: coarse) { .slist2 .sOpen { min-height: 52px; } .slist2 .smore > summary { width: 46px; } }
@@ -602,3 +602,21 @@ details.saved .sumcur { overflow: hidden; text-overflow: ellipsis; white-space: 
 .stools { flex-wrap: wrap; }
 .stools #sq { order: 3; flex: 1 1 100%; }
 .stools .sbk { margin-left: auto; }
+.fxcnt { margin: 0 0 6px; color: var(--muted); }
+/* 効果の選択画面：手札・ステージの確認 */
+.pktabs { display: flex; gap: 4px; margin: 4px 0 8px; flex-wrap: wrap; }
+.pktabs button { flex: 1 1 auto; padding: 5px 8px; font-size: 12px; background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 99px; }
+.pktabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pkp[hidden] { display: none; }
+.pkp[data-p="fxsel"]:empty { display: none; }
+.pkgrid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 58vh; overflow: auto; }
+.pkc { width: clamp(70px, 22vw, 104px); display: flex; flex-direction: column; gap: 1px; font-size: 10px; }
+.pkc .cimg { width: 100%; }
+.pkc img { width: 100%; height: auto; border-radius: 5px; }
+.pkc.rest .cimg { opacity: .6; }
+.pkc small { line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkc .pksup { color: var(--muted); }
+.pkpos { font-weight: 700; font-size: 11px; }
+.pkc .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; margin-right: 1px; }
+.pkc .dot.c-white { background: #f4f4f4; border: 1px solid #999; } .pkc .dot.c-green { background: #2fae5b; } .pkc .dot.c-red { background: #e5484d; }
+.pkc .dot.c-blue { background: #3b82f6; } .pkc .dot.c-purple { background: #8b5cf6; } .pkc .dot.c-yellow { background: #eab308; } .pkc .dot.c-any { background: #999; }

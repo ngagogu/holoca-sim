@@ -138,4 +138,29 @@ function init() {
 }
 
 window.holocaApp = App;   // 動作確認・デバッグ用
+/**
+ * 入力欄で、ブラウザ・キーボードの自動入力（連絡先の氏名・住所などの候補）を出さない。
+ * あとから描かれる入力欄にも効くように、画面の変化を見て付け直す。
+ */
+const TEXTY = 'input:not([type]),input[type="text"],input[type="search"],textarea';
+function noAutofill(root) {
+  const list = root.matches && root.matches(TEXTY) ? [root] : [...(root.querySelectorAll ? root.querySelectorAll(TEXTY) : [])];
+  for (const el of list) {
+    if (el.dataset.naf) continue;
+    el.dataset.naf = "1";
+    el.setAttribute("autocomplete", "off");
+    el.setAttribute("autocorrect", "off");
+    el.setAttribute("autocapitalize", "off");
+    el.setAttribute("spellcheck", "false");
+    el.setAttribute("data-form-type", "other");     // パスワード管理アプリ等にも「個人情報の欄ではない」と伝える
+    el.setAttribute("data-lpignore", "true");
+    el.setAttribute("data-1p-ignore", "");
+    if (!el.name) el.name = "q-" + (el.id || "f") + "-" + Math.random().toString(36).slice(2, 7);   // 「name」などの語で氏名の欄と思われないように
+    if (el.type === "search") el.setAttribute("enterkeyhint", "search");
+  }
+}
+noAutofill(document.body);
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) noAutofill(n); })
+  .observe(document.body, { childList: true, subtree: true });
+
 init();
