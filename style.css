@@ -719,3 +719,5 @@ details.saved .sumcur { overflow: hidden; text-overflow: ellipsis; white-space: 
 .menu .mnote { padding: 8px 12px; font-size: 12px; color: var(--muted); }
 .menu button.msmall { font-size: 12px; color: var(--muted); }
 .menu button.mman { color: var(--muted); }
+.dsbtns.col { grid-template-columns: 1fr; }
+.dsbtns .cont .dsi { background: #8a93a6; }

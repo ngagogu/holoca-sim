@@ -224,13 +224,13 @@ const GROUPS = [["Debut", c => c.type === "holomem" && c.bloom === "Debut"], ["1
 export class DeckView {
   constructor(el, app) {
     this.el = el; this.app = app;
-    this.f = { q: "", kind: "", bloom: "", lim: "", sub: "", color: "", set: "", text: false, oshiColor: true };
+    this.f = { q: "", kind: "", bloom: "", lim: "", sub: "", color: "", set: "", text: false };
     this.limit = PAGE;
     this.showSaved = false;
   }
   onDB() {
     this.limit = PAGE;
-    if (this.app._deckFromHash) this.app._deckFromHash = false;
+    if (this.app._deckFromHash) { this.app._deckFromHash = false; this._skipChooser = true; }
     else this.app.deck = Object.assign(emptyDeck(), autoload(this.app.edition) || {});
     if (!this.app.deck.oshi) this.f.kind = "oshi";
     this.render();
@@ -240,7 +240,42 @@ export class DeckView {
     if (this.app.deck.oshi && this.f.kind === "oshi") { this.f.kind = ""; autosave(this.app.edition, this.app.deck); this.render(); return; }
     this.changed();
   }
-  show() { this.renderDeck(); }
+  show() {
+    this.renderDeck();
+    // デッキログから送られてきた直後は選ばせない
+    if (!this.app.db) return;
+    if (this.app._deckFromHash || this._skipChooser) { this._skipChooser = false; return; }
+    const d = this.app.deck;
+    if (!d.oshi && !count(d.main) && !count(d.cheer) && !d.id) { this.startedNew = false; this.renderGrid(); return; }   // 空：画面の「作り方を選ぶ」を出す
+    this.startChooser();
+  }
+
+  /** デッキ構築を開いたとき：新しく作る／デッキログからコピー／編集中のデッキの続き */
+  startChooser() {
+    const db = this.app.db, d = this.app.deck;
+    const cur = d.id && savedDecks().find(x => x.id === d.id);
+    const dirty = !cur || !deckEq(cur.deck, d);
+    const o = d.oshi && db.get(d.oshi);
+    this.app.modal(`<h3>🃏 ${esc(t("ds_title"))}</h3>
+      <div class="dsbtns col">
+        <button type="button" id="csNew"><span class="dsi">＋</span><span><b>${esc(t("ds_new"))}</b><small>${esc(t("ds_newSub2"))}</small></span></button>
+        <button type="button" id="csDL"><span class="dsi">📋</span><span><b>${esc(t("ds_dl"))}</b><small>${esc(t("ds_dlSub"))}</small></span></button>
+        <button type="button" id="csCont" class="cont"><span class="dsi">✏️</span><span><b>${esc(t("ds_cont"))}</b><small>${esc(d.name || t("noName"))}｜${esc(o ? o.name : "—")}｜${count(d.main)}/50・${esc(t("cheer"))}${count(d.cheer)}/20${dirty ? "｜" + esc(t("changedUnsaved")) : ""}</small></span></button>
+      </div>`, body => {
+      const discardOk = () => !dirty || !(count(d.main) || d.oshi) || confirm(t("confirmDiscard"));
+      body.querySelector("#csNew").addEventListener("click", () => {
+        if (!discardOk()) return;
+        this.app.closeModal();
+        this.startedNew = true; this.f.kind = "oshi";
+        this.app.setDeck(emptyDeck()); this.render();
+      });
+      body.querySelector("#csDL").addEventListener("click", () => {
+        this.app.closeModal();
+        this.decklogDialog();
+      });
+      body.querySelector("#csCont").addEventListener("click", () => this.app.closeModal());
+    });
+  }
   changed() { autosave(this.app.edition, this.app.deck); this.renderDeck(); this.renderGrid(); }
 
   oshiCols() { const o = this.app.deck.oshi && this.app.db.get(this.app.deck.oshi); return o ? new Set(o.color || []) : null; }
@@ -255,8 +290,6 @@ export class DeckView {
       else if (f.lim === "normal") list = list.filter(isGeneric).sort((a, b) => genericOrder(a) - genericOrder(b));
       if (f.sub) list = list.filter(c => c.sub === f.sub);
     }
-    const cols = this.f.oshiColor && this.oshiCols();
-    if (cols && cols.size && this.f.kind !== "oshi") list = list.filter(c => c.type === "oshi" || !(c.color || []).length || (c.color || []).some(x => cols.has(x)));
     return list;
   }
 
@@ -276,7 +309,6 @@ export class DeckView {
           <select id="dcolor">${opt("", t("allColors"), this.f.color)}${COLORS.map(c => opt(c, t(c), this.f.color)).join("")}${opt("colorless", t("colorless"), this.f.color)}</select>
           <select id="dset">${opt("", t("allSets"), this.f.set)}${prods.map(p => opt(p.code, prodLabel(p), this.f.set)).join("")}</select>
           <span class="pxctl"><label class="chk"><input id="dpx" type="checkbox"${proxyOn() ? " checked" : ""}>${esc(t("proxyShort"))}</label><button id="dpxm" class="small">${esc(t("proxyManage"))}</button></span>
-          <label class="chk" id="docwrap"><input id="doc" type="checkbox"${this.f.oshiColor ? " checked" : ""}>${esc(t("oshiColorOnly"))}</label>
         </div>
         <p class="muted small" id="dhint"></p>
         <div id="dgrid" class="grid"></div>
@@ -290,7 +322,6 @@ export class DeckView {
     let timer;
     on("dq", "input", e => { clearTimeout(timer); timer = setTimeout(() => { this.f.q = e.target.value; this.limit = PAGE; this.renderGrid(); }, 200); });
     on("dtext", "change", e => { this.f.text = e.target.checked; this.renderGrid(); });
-    on("doc", "change", e => { this.f.oshiColor = e.target.checked; this.renderGrid(); });
     for (const [id, k] of [["dcolor", "color"], ["dset", "set"]]) on(id, "change", e => { this.f[k] = e.target.value; this.limit = PAGE; this.renderGrid(); });
     on("dmore", "click", () => { this.limit += PAGE; this.renderGrid(); });
     on("dsegs", "click", e => {
@@ -351,7 +382,6 @@ export class DeckView {
       g.querySelector("#gNew").addEventListener("click", () => { this.startedNew = true; this.f.kind = "oshi"; this.renderSegs(); this.renderGrid(); });
       g.querySelector("#gDL").addEventListener("click", () => this.decklogDialog());
       g.querySelector("#gAuto").addEventListener("click", () => { const b = this.el.querySelector("#dauto"); if (b) b.click(); });
-      const oc = this.el.querySelector("#docwrap"); if (oc) oc.hidden = true;
       return;
     }
     const step = (ok, label, btn) => `<span class="step${ok ? " done" : ""}">${ok ? "✓" : "・"} ${esc(label)}${btn || ""}</span>`;
@@ -364,7 +394,6 @@ export class DeckView {
     if (b("gOshi")) b("gOshi").addEventListener("click", () => { this.f.kind = "oshi"; this.renderSegs(); this.renderGrid(); });
     if (b("gFill")) b("gFill").addEventListener("click", () => this.fill());
     if (b("gCheer")) b("gCheer").addEventListener("click", () => this.cheerAuto());
-    const oc = this.el.querySelector("#docwrap"); if (oc) oc.hidden = !d.oshi;
   }
 
   renderGrid() {
@@ -395,7 +424,7 @@ export class DeckView {
     if (c.type === "oshi") {
       const was = d.oshi;
       d.oshi = n > 0 ? no : (d.oshi === no ? null : d.oshi);
-      if (!was && d.oshi && this.f.kind === "oshi") { this.f.kind = ""; this.f.oshiColor = true; this.changed(); this.render(); this.app.toast(t("afterOshi")); return; }
+      if (!was && d.oshi && this.f.kind === "oshi") { this.f.kind = ""; this.changed(); this.render(); this.app.toast(t("afterOshi")); return; }
     } else {
       const box = c.type === "cheer" ? d.cheer : d.main;
       box[no] = Math.max(0, (box[no] || 0) + n);
