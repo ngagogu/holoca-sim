@@ -130,3 +130,23 @@ test("推しスキルのコストでアーカイブしたホロパワーから�
   assert.equal(P.hand.length, n + 1);
   assert.ok(paid.includes(P.hand.at(-1)));
 });
+test("ブルームエフェクトの条件を盤面から判定する", async () => {
+  const { parseCond } = await import("./effects.js");
+  const g = game(), P = g.P(0), h = P.center;
+  const X = c => { const f = parseCond(c); assert.ok(f, "読めない条件：" + c); return f; };
+  const api = ctx => ({ g, ctx: Object.assign({ pi: 0, hid: h.hid }, ctx), pi: 0, hasName: (d, n) => d.name === n, oshiName: () => g.def(P.oshi).name });
+  // DebutからBloomした
+  const first = P.deck.find(id => g.def(id).bloom === "1st"); P.deck.splice(P.deck.indexOf(first), 1); h.cards.push(first);
+  assert.equal(X("DebutからBloomした")(api({})), true);
+  // エールの枚数
+  const n = g.allH(0).reduce((a, x) => a + x.cheers.length, 0);
+  assert.equal(X(`自分のステージにエールが${n}枚以上ある`)(api({})), true);
+  assert.equal(X(`自分のステージにエールが${n + 1}枚以上ある`)(api({})), false);
+  // サイコロ
+  assert.equal(X("偶数")(api({ dice: 4 })), true);
+  assert.equal(X("奇数")(api({ dice: 4 })), false);
+  // AでB
+  assert.equal(X("自分の推しホロメンが〈そら〉で、自分のライフが5以下")(api({})), true);
+  // 手札
+  assert.equal(X(`自分の手札が${P.hand.length}枚以下`)(api({})), true);
+});
