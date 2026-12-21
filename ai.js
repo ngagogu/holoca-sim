@@ -104,7 +104,8 @@ function perfAction(g, pi) {
   const p = g.P(pi), o = g.opp(pi);
   if (o === null) return null;
   const q = g.P(o);
-  const targets = [q.center, q.collab].filter(Boolean);
+  const forced = g.forcedTarget && g.forcedTarget(g.opp(pi));
+  const targets = forced ? [g.findH(forced).h] : [q.center, q.collab].filter(Boolean);
   if (!targets.length) return null;
   for (const h of [p.center, p.collab].filter(Boolean)) {
     const opts = g.artsOptions(h.hid).filter(x => x.ok);

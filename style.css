@@ -764,3 +764,21 @@ dialog form { position: sticky; bottom: calc(-12px - env(safe-area-inset-bottom)
 .ofset .currow select { flex: 1; min-width: 0; }
 #ofProg progress { width: 50%; vertical-align: middle; }
 .ofhow ol { margin: 6px 0 0; padding-left: 1.4em; }
+/* ---- 付いているエール：色のアイコン＋枚数 ---- */
+.hm .cheers { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.cheer-ic { display: inline-flex; align-items: center; gap: 1px; padding: 1px 4px 1px 1px; border-radius: 99px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; line-height: 1; }
+.cheer-ic b { font-weight: 800; min-width: .6em; text-align: center; }
+.ci { position: relative; display: inline-block; width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.ci::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: rgba(255,255,255,.55); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+.ci.c-white { background: #f4f4f4; } .ci.c-white::after { background: #b8b8b8; }
+.ci.c-green { background: #2fa84f; } .ci.c-red { background: #e0363c; } .ci.c-blue { background: #2f6fe0; }
+.ci.c-purple { background: #8d4fd0; } .ci.c-yellow { background: #f5c518; } .ci.c-any { background: #9aa3ad; }
+@media (max-width: 699px) { .ci { width: 13px; height: 13px; } .cheer-ic { font-size: 10px; } }
+/* 保存したデッキ：名前・複製・削除のボタンを並べる */
+.slist2 .sops { flex: none; display: flex; align-items: stretch; border-left: 1px solid var(--line); }
+.slist2 .sops button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 42px; padding: 2px 0; background: transparent; color: var(--fg); border-radius: 0; font-size: 15px; }
+.slist2 .sops button small { font-size: 9.5px; color: var(--muted); }
+.slist2 .sops button:last-child { border-radius: 0 10px 10px 0; }
+.slist2 .sops .sDel:hover { background: rgba(224,54,60,.12); }
+.msum .msave { background: #ffe066 !important; color: #3a2f00 !important; }
+@media (max-width: 420px) { .slist2 .sops button { width: 36px; } .slist2 .mini { width: 34px; } .slist2 .mini img, .slist2 .mini .cimg { width: 34px; } }

@@ -376,3 +376,49 @@ test("推しステージスキル：マリンはパフォーマンスの開始�
   assert.equal(g.bloom(firsts()[0], P.center.hid).ok, true);        // パフォーマンスの開始時に、もう1回
   assert.equal(g.canBloom(firsts()[0], P.center.hid).ok, false);    // 1度だけ
 });
+
+test("ギフト：受けるダメージ-・挑発・ダウンした時に手札へ戻す", async () => {
+  const { Game } = await import("./engine.js");
+  const cards = [
+    { no: "O", name: "o", type: "oshi", color: ["white"], life: 5, skills: [] },
+    { no: "A", name: "あ", type: "holomem", color: ["white"], hp: 100, bloom: "Debut", arts: [{ name: "X", cost: [], dmg: 60 }] },
+    { no: "G", name: "ぎ", type: "holomem", color: ["white"], hp: 100, bloom: "Debut", arts: [],
+      keywords: [{ kind: "gift", name: "かたい", text: "このホロメンが受けるダメージ-20。" }] },
+    { no: "T", name: "た", type: "holomem", color: ["white"], hp: 50, bloom: "Debut", arts: [],
+      keywords: [{ kind: "gift", name: "まもる", text: "[コラボポジション限定]相手のホロメンのアーツは、自分のコラボホロメンしか対象にできない。" },
+                 { kind: "gift", name: "もどる", text: "相手のターンで、このホロメンがダウンした時、このホロメンを手札に戻す。" }] },
+    { no: "C", name: "c", type: "cheer", color: ["white"] },
+  ];
+  const db = { m: new Map(cards.map(c => [c.no, c])), get(no) { return this.m.get(no); } };
+  const g = new Game(db, [{ oshi: "O", main: { A: 50 }, cheer: { C: 20 } }, { oshi: "O", main: { G: 25, T: 25 }, cheer: { C: 20 } }], { first: 0, seed: 7 });
+  g.start();
+  let k = 0;
+  while (g.s.pending.length && k++ < 50) {
+    const pd = g.s.pending[0];
+    if (pd.kind === "mulligan") g.resolve({ mull: false });
+    else if (pd.kind === "setup") {
+      const P = g.P(pd.p);
+      if (pd.p === 1) {
+        for (const no of ["G", "T"]) if (!P.hand.some(id => g.def(id).no === no)) { const i = P.deck.findIndex(id => g.def(id).no === no); P.hand.push(P.deck.splice(i, 1)[0]); }
+        g.resolve({ center: P.hand.find(id => g.def(id).no === "G"), back: [P.hand.find(id => g.def(id).no === "T")] });
+      } else g.resolve({ center: P.hand[0], back: [] });
+    } else g.resolve({ hid: g.allH(pd.p)[0].hid });
+  }
+  const Q = g.P(1);
+  // T をコラボへ（手動で配置）
+  g.mMoveH(Q.back[0].hid, "collab");
+  g.s.active = 0; g.s.step = "performance"; g.s.turn = 3; g.P(0).turns = 2;
+  const me = g.P(0).center.hid;
+  assert.equal(g.canArts(me, 0, Q.center.hid).err, "e_taunt");      // 挑発：センターは狙えない
+  const tHid = Q.collab.hid, tCards = Q.collab.cards.slice();
+  const r = g.arts(me, 0, tHid);
+  assert.equal(r.down, true);
+  // ダウンした時の能力が画面の処理待ちに入る
+  assert.ok((g.s.fxQueue || []).some(x => /手札に戻す/.test(x.text)));
+  // 受けるダメージ-20（G）
+  while (g.s.pending.length) g.resolve({ hid: g.allH(g.s.pending[0].p)[0].hid });
+  g.P(0).center.arts = -1; g.P(0).center.artsNames = [];
+  const r2 = g.arts(me, 0, Q.center.hid);
+  assert.equal(r2.err, undefined, "arts2 " + r2.err);
+  assert.equal(Q.center.dmg, 40);
+});

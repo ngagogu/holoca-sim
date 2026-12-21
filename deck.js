@@ -235,7 +235,7 @@ export class DeckView {
     this.el = el; this.app = app;
     this.f = { q: "", kind: "", bloom: "", lim: "", sub: "", color: "", colors: [], set: "", text: true };
     this.limit = PAGE;
-    this.showSaved = false;
+    this.showSaved = true;   // 保存したデッキの一覧は、はじめから開いておく
   }
   onDB() {
     this.limit = PAGE;
@@ -269,6 +269,7 @@ export class DeckView {
       <div class="dsbtns col">
         <button type="button" id="csNew"><span class="dsi">＋</span><span><b>${esc(t("ds_new"))}</b><small>${esc(t("ds_newSub2"))}</small></span></button>
         <button type="button" id="csDL"><span class="dsi">📋</span><span><b>${esc(t("ds_dl"))}</b><small>${esc(t("ds_dlSub"))}</small></span></button>
+        ${savedDecks().length ? `<button type="button" id="csSaved"><span class="dsi">📚</span><span><b>${esc(t("ds_saved"))}</b><small>${esc(t("ds_savedSub", savedDecks().length))}</small></span></button>` : ""}
         <button type="button" id="csCont" class="cont"><span class="dsi">✏️</span><span><b>${esc(t("ds_cont"))}</b><small>${esc(d.name || t("noName"))}｜${esc(o ? o.name : "—")}｜${count(d.main)}/50・${esc(t("cheer"))}${count(d.cheer)}/20${dirty ? "｜" + esc(t("changedUnsaved")) : ""}</small></span></button>
       </div>`, body => {
       const discardOk = () => !dirty || !(count(d.main) || d.oshi) || confirm(t("confirmDiscard"));
@@ -283,6 +284,8 @@ export class DeckView {
         this.decklogDialog();
       });
       body.querySelector("#csCont").addEventListener("click", () => this.app.closeModal());
+      const sv = body.querySelector("#csSaved");
+      if (sv) sv.addEventListener("click", () => { this.app.closeModal(); this.showSaved = true; this.renderDeck(); this.togglePane(true); const s = this.el.querySelector("details.saved"); if (s) { s.open = true; s.scrollIntoView({ block: "start" }); } });
     });
   }
   changed() { autosave(this.app.edition, this.app.deck); this.renderDeck(); this.renderGrid(); }
@@ -355,7 +358,11 @@ export class DeckView {
     on("dfile", "change", e => this.readFile(e.target));
     on("dpx", "change", async e => { setProxyOn(e.target.checked); const sk = await this.app.refreshProxies(); if (sk.length) this.app.toast(t("proxySkipped", sk.join(", ")), 6000); });
     on("dpxm", "click", () => openProxyManager(this.app, () => this.app.refreshProxies()));
-    on("msum", "click", () => this.togglePane(true));
+    on("msum", "click", e => {
+      const b = e.target.closest("button[data-act]");
+      if (b && b.dataset.act === "save") { e.stopPropagation(); this.quickSave(); return; }
+      this.togglePane(true);
+    });
     const grid = this.el.querySelector("#dgrid");
     grid.addEventListener("click", e => {
       const tile = e.target.closest(".tile");
@@ -532,13 +539,12 @@ export class DeckView {
           <span class="nm"><b>${esc(x.name || t("noName"))}</b><small>${esc(t("oshiSlot"))}：${esc(o ? o.name : "—")}</small>
           <small><span class="${ok ? "okc" : "ngc"}">${ok ? "✓" : "⚠"} ${count(x.deck.main)}/50・${esc(t("cheer"))}${count(x.deck.cheer)}/20</span>｜${esc(when(x.updated))}</small></span>
           ${isCur ? `<span class="svtag">${esc(t("editing"))}${dirty ? "＊" : ""}</span>` : `<span class="svgo">${esc(t("open"))} ›</span>`}</button>
-        <details class="dd smore"><summary title="${esc(t("moreOps"))}">⋯</summary><div class="ddm">
-          <button type="button" class="sCopy">📄 ${esc(t("duplicate"))}</button><button type="button" class="sRen">✏️ ${esc(t("rename"))}</button><hr><button type="button" class="sDel danger">🗑 ${esc(t("deleteDeck"))}</button></div></details></li>`;
+        <span class="sops"><button type="button" class="sRen" title="${esc(t("rename"))}" aria-label="${esc(t("rename"))}">✏️<small>${esc(t("renameS"))}</small></button><button type="button" class="sCopy" title="${esc(t("duplicate"))}" aria-label="${esc(t("duplicate"))}">📄<small>${esc(t("duplicateS"))}</small></button><button type="button" class="sDel" title="${esc(t("deleteDeck"))}" aria-label="${esc(t("deleteDeck"))}">🗑<small>${esc(t("deleteS"))}</small></button></span></li>`;
     }).join("") : `<li class="muted sempty">${esc(saved.length ? t("noMatch") : t("noSaved"))}</li>`;
     const status = !cur ? (nm || d.oshi ? `<span class="ngc">● ${esc(t("notSavedYet"))}</span>` : `<span class="muted">${esc(t("newDeckHint"))}</span>`)
       : dirty ? `<span class="ngc">● ${esc(t("changedUnsaved"))}</span>` : `<span class="okc">✓ ${esc(t("savedMark"))}</span>`;
     const ms = this.el.querySelector("#msum");
-    if (ms) ms.innerHTML = `<span>${d.oshi ? "✓" : "・"}${esc(t("oshiSlot"))}</span><b class="${nm === 50 ? "" : "warnc"}">${nm}/50</b><span>${esc(t("cheer"))} ${nc}/20</span><span class="sp"></span>${dirty && (nm || d.oshi) ? `<small>${esc(t("unsaved"))}</small>` : ""}<button class="small">${esc(t("showDeck"))}</button>`;
+    if (ms) ms.innerHTML = `<span>${d.oshi ? "✓" : "・"}${esc(t("oshiSlot"))}</span><b class="${nm === 50 ? "" : "warnc"}">${nm}/50</b><span>${esc(t("cheer"))} ${nc}/20</span><span class="sp"></span>${dirty && (nm || d.oshi) ? `<small>${esc(t("unsaved"))}</small>` : ""}<button class="small msave" data-act="save">💾 ${esc(t("saveDeck"))}</button><button class="small" data-act="open">📚 ${esc(t("showDeck"))}</button>`;
     pane.innerHTML = `
       <button class="small msum-close" id="pclose">✕ ${esc(t("close"))}</button>
       <details class="saved"${this.showSaved ? " open" : ""}><summary><b>📚 ${esc(t("savedDecks"))}</b> <span class="cnt">${saved.length}</span>${cur ? `<span class="small muted sumcur">｜${esc(t("editing"))}：${esc(cur.name || t("noName"))}</span>` : ""}</summary>
@@ -651,14 +657,7 @@ export class DeckView {
       download(`holoca-decks-${today()}.json`, JSON.stringify({ app: "holoca-sim", v: 1, exported: new Date().toISOString(), decks: list }, null, 1));
     });
     on("sImport", () => { this.el.querySelector("#dfile").click(); });
-    const doSave = asNew => {
-      if (saveBlock(d, this.app.db)) { this.app.toast("✕ " + saveBlock(d, this.app.db)); return; }
-      if (!d.name) { const nn = prompt(t("deckName"), (d.oshi && (db.get(d.oshi) || {}).name) || ""); if (nn === null) return; d.name = nn; }
-      d.id = saveDeck(d, this.app.edition, asNew);
-      this.showSaved = true;
-      this.app.toast("✓ " + t("savedMark") + "：" + (d.name || ""));
-      this.changed();
-    };
+    const doSave = asNew => this.quickSave(asNew);
     on("dsave", () => doSave(false));
     on("dsaveas", () => doSave(true));
     on("dfill", () => this.fill());
@@ -707,6 +706,22 @@ export class DeckView {
     on("goProb", () => this.togglePane(false) || this.app.goto("prob"));
     on("goSolo", () => this.togglePane(false) || this.app.goto("solo"));
     on("goBattle", () => this.togglePane(false) || this.app.goto("battle"));
+  }
+
+  /** 編集中のデッキを保存する（名前が無ければ聞く。保存済みなら上書き） */
+  quickSave(asNew = false) {
+    const d = this.app.deck, db = this.app.db;
+    const nameIn = this.el.querySelector("#dtitle");
+    if (nameIn && nameIn.value.trim() && nameIn.value.trim() !== d.name) d.name = nameIn.value.trim();
+    const block = saveBlock(d, db);
+    if (block) { this.app.toast("✕ " + block, 4000); return false; }
+    if (!d.oshi && !count(d.main) && !count(d.cheer)) { this.app.toast("✕ " + t("empty")); return false; }
+    if (!d.name || asNew) { const nn = prompt(t("deckName"), d.name || (d.oshi && (db.get(d.oshi) || {}).name) || ""); if (nn === null) return false; d.name = nn.trim() || d.name; }
+    d.id = saveDeck(d, this.app.edition, asNew);
+    this.showSaved = true;
+    this.app.toast("✓ " + t("savedMark") + "：" + (d.name || ""));
+    this.changed();
+    return true;
   }
 
   togglePane(open) {

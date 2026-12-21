@@ -290,7 +290,7 @@ export class BoardView {
     const g = this.g, d = g.top(h), hp = g.hpOf(h);
     // 付いているエールは、色ごとに「色名＋枚数」のチップで見せる
     const byColor = {}; h.cheers.forEach(id => { const c = g.cheerColor(id); byColor[c] = (byColor[c] || 0) + 1; });
-    const cheers = Object.entries(byColor).map(([c, n]) => `<span class="chc c-${c}" title="${esc(t(c))}">${esc(lang() === "ja" ? t(c) : t(c).slice(0, 1))}${n > 1 ? n : ""}</span>`).join("");
+    const cheers = Object.entries(byColor).map(([c, n]) => `<span class="cheer-ic" title="${esc(t(c))}${esc(t("cheerWord"))} ×${n}"><i class="ci c-${c}"></i><b>${n}</b></span>`).join("");
     const sup = h.support.map(id => `<span class="chip">${esc(g.def(id).name)}</span>`).join("");
     const pd = g.s.pending[0];
     const owner = g.findH(h.hid) ? g.findH(h.hid).pi : -1;
@@ -574,7 +574,7 @@ export class BoardView {
     try {
       while (g.s.fxQueue && g.s.fxQueue.length && g.s.step !== "over") {
         const it = g.s.fxQueue.shift();
-        await this.runEffect("◆ " + it.label, it.text, { pi: it.p });
+        await this.runEffect("◆ " + it.label, it.text, Object.assign({ pi: it.p, hid: it.hid }, it.ctx || {}));
       }
     } finally { this._draining = false; }
   }
@@ -733,7 +733,9 @@ export class BoardView {
     const run = tgt => this.artsFx(hid, i, tgt);
     if (opp === null) return run(null);
     const q = g.P(opp);
-    const cands = (g.s.strict ? [q.center, q.collab] : g.allH(opp)).filter(Boolean).map(h => "h:" + h.hid);
+    const forced = g.s.strict && g.forcedTarget(opp);
+    const cands = forced ? ["h:" + forced] : (g.s.strict ? [q.center, q.collab] : g.allH(opp)).filter(Boolean).map(h => "h:" + h.hid);
+    if (forced) this.app.toast(t("e_taunt"));
     this.pickTarget(t("p_arts"), cands, run);
   }
   baton(hid) {
@@ -911,8 +913,15 @@ export class BoardView {
     if (this.fx) return;
     this.cpuTimer = setTimeout(async () => {
       if (!this.g || this.g !== g || this.fx) return;
-      const r = runCpu(g, this.cpu);
-      if (r && r.ok === false) { g.endTurn(); }
+      // CPU が進めなくなったときの見張り：何も変わらなければ、ステップを進める
+      const sig = () => `${g.s.turn}|${g.s.step}|${g.s.pending.length}|${g.s.log.length}`;
+      const before = sig();
+      let r;
+      try { r = runCpu(g, this.cpu); } catch (e) { console.error(e); r = { ok: false }; }
+      if ((r && r.ok === false) || (!r && sig() === before)) {
+        try { if (g.s.step === "main") g.endMain(); else if (g.s.step === "performance") g.endTurn(); else g.mNextStep(); } catch (e) { console.error(e); }
+      }
+      if (false) {}
       else if (r && r.effects && r.effects.length && this.fxOn()) {
         const f = r.effects[0].kind === "bloom" ? "kw_bloom" : "kw_collab";
         await this.runKeywords(r.effects, f, this.cpu, r.hid);
