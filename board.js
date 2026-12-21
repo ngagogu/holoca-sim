@@ -734,7 +734,8 @@ export class BoardView {
     if (opp === null) return run(null);
     const q = g.P(opp);
     const forced = g.s.strict && g.forcedTarget(opp);
-    const cands = forced ? ["h:" + forced] : (g.s.strict ? [q.center, q.collab] : g.allH(opp)).filter(Boolean).map(h => "h:" + h.hid);
+    // 狙える相手：ルールどおりならセンター・コラボ（効果でバックも狙えるときは、狙えるバックも）
+    const cands = forced ? ["h:" + forced] : g.allH(opp).filter(h => !g.s.strict || g.canArts(hid, i, h.hid).ok || g.canArts(hid, i, h.hid).err !== "e_target").map(h => "h:" + h.hid);
     if (forced) this.app.toast(t("e_taunt"));
     this.pickTarget(t("p_arts"), cands, run);
   }

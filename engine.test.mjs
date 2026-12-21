@@ -422,3 +422,68 @@ test("ギフト：受けるダメージ-・挑発・ダウンした時に手札�
   assert.equal(r2.err, undefined, "arts2 " + r2.err);
   assert.equal(Q.center.dmg, 40);
 });
+
+test("ギフト：条件つきの常時能力・攻撃側で変わる軽減・ダメージを受けない・アーツのコスト", async () => {
+  const cards = [
+    { no: "O", name: "o", type: "oshi", color: ["white"], life: 5, skills: [] },
+    { no: "A", name: "あ", type: "holomem", color: ["white"], hp: 100, bloom: "Debut", arts: [{ name: "X", cost: ["white", "any"], dmg: 60 }],
+      keywords: [{ kind: "gift", name: "やすい", text: "自分のステージにホロメンが1人以上いるなら、このホロメンのアーツに必要な無色-1。" }] },
+    { no: "B", name: "べ", type: "holomem", color: ["white"], hp: 100, bloom: "1st", arts: [{ name: "Y", cost: [], dmg: 50 }] },
+    { no: "G", name: "ぎ", type: "holomem", color: ["white"], hp: 100, bloom: "Debut", arts: [],
+      keywords: [{ kind: "gift", name: "かたい", text: "このホロメンが相手のDebutホロメンから受けるアーツダメージ-30。" }] },
+    { no: "I", name: "い", type: "holomem", color: ["white"], hp: 100, bloom: "Debut", arts: [],
+      keywords: [{ kind: "gift", name: "むてき", text: "[バックポジション限定]このホロメンは相手からダメージを受けない。" }] },
+    { no: "C", name: "c", type: "cheer", color: ["white"] },
+  ];
+  const db = { m: new Map(cards.map(c => [c.no, c])), get(no) { return this.m.get(no); } };
+  const g = new Game(db, [{ oshi: "O", main: { A: 40, B: 10 }, cheer: { C: 20 } }, { oshi: "O", main: { G: 25, I: 25 }, cheer: { C: 20 } }], { first: 0, seed: 3 });
+  g.start();
+  let k = 0;
+  while (g.s.pending.length && k++ < 50) {
+    const pd = g.s.pending[0];
+    if (pd.kind === "mulligan") g.resolve({ mull: false });
+    else if (pd.kind === "setup") {
+      const P = g.P(pd.p);
+      if (pd.p === 1) {
+        for (const no of ["G", "I"]) if (!P.hand.some(id => g.def(id).no === no)) { const i = P.deck.findIndex(id => g.def(id).no === no); P.hand.push(P.deck.splice(i, 1)[0]); }
+        g.resolve({ center: P.hand.find(id => g.def(id).no === "G"), back: [P.hand.find(id => g.def(id).no === "I")] });
+      } else { const c = P.hand.find(id => g.def(id).no === "A") || (() => { const i = P.deck.findIndex(id => g.def(id).no === "A"); P.hand.push(P.deck.splice(i, 1)[0]); return P.hand[P.hand.length - 1]; })(); g.resolve({ center: c, back: [] }); }
+    } else g.resolve({ hid: g.allH(pd.p)[0].hid });
+  }
+  const P = g.P(0), Q = g.P(1);
+  // コスト：白+無色 → 条件を満たすので 白 だけ
+  assert.deepEqual(g.artsCost(0, P.center, g.top(P.center).arts[0]), ["white"]);
+  // 攻撃側が Debut なので -30
+  g.s.active = 0; g.s.step = "performance"; g.s.turn = 3; P.turns = 2;
+  P.center.cheers = P.center.cheers.length ? P.center.cheers : [g.P(0).cheerDeck.shift()];
+  const r = g.arts(P.center.hid, 0, Q.center.hid);
+  assert.equal(r.err, undefined, "arts " + r.err);
+  assert.equal(Q.center.dmg, 30);
+  // バックの I は特殊ダメージを受けない
+  g.mDamage(Q.back[0].hid, 50, { special: true });
+  assert.equal(Q.back[0].dmg, 0);
+});
+
+test("効果：ライフを直接減らす・お休み・相手のエールを戻す・手札がN枚になるまで引く", async () => {
+  const { compile, runSteps } = await import("./effects.js");
+  const g = setupGame();
+  const ui = { chooseCards: async (t, ids, min) => ids.slice(0, Math.max(min, 1)), chooseHolos: async (t, ids, n) => ids.slice(0, n), ask: async (q, o) => o[0], manual: async () => {}, toast: async () => {} };
+  const lifeBefore = g.P(1).life.length;
+  await runSteps(g, compile("相手のライフ-1。").steps, { pi: 0, hid: g.P(0).center.hid }, ui);
+  assert.equal(g.P(1).life.length, lifeBefore - 1);
+  assert.ok(g.s.pending.some(p => p.kind === "lifeCheer" && p.p === 1));
+  while (g.s.pending.length) g.resolve({ hid: g.allH(g.s.pending[0].p)[0].hid });
+  await runSteps(g, compile("このホロメンをお休みさせる。").steps, { pi: 0, hid: g.P(0).center.hid }, ui);
+  assert.equal(g.P(0).center.rest, true);
+  const oc = g.P(1).center, n0 = oc.cheers.length, cd0 = g.P(1).cheerDeck.length;
+  await runSteps(g, compile("相手のセンターホロメンのエール1枚をエールデッキの下に戻す。").steps, { pi: 0, hid: g.P(0).center.hid }, ui);
+  if (n0) { assert.equal(oc.cheers.length, n0 - 1); assert.equal(g.P(1).cheerDeck.length, cd0 + 1); }
+  g.P(0).hand.splice(2);
+  await runSteps(g, compile("手札が6枚になるまで、自分のデッキを引く。").steps, { pi: 0, hid: g.P(0).center.hid }, ui);
+  assert.equal(g.P(0).hand.length, 6);
+  // [センターポジション限定] と「かわりに」
+  const ctx = { pi: 0, hid: g.P(0).center.hid, artsPlus: 0 };
+  g.P(0).hand.splice(0);
+  await runSteps(g, compile("[センターポジション限定]このアーツ+20。自分の手札が0枚なら、このアーツ+30。自分の手札が0枚なら、かわりに、このアーツ+70。").steps, ctx, ui);
+  assert.equal(ctx.artsPlus, 90);
+});

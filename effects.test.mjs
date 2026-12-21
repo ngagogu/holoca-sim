@@ -92,7 +92,7 @@ test("使用条件を満たさなければ使えない", async () => {
   assert.equal(pc.ok, false);
 });
 test("読めない文は手動", () => {
-  const r = compile("相手のホロメンのアーツは、自分のコラボホロメンしか対象にできない。");
+  const r = compile("相手と勝敗が決まるまでじゃんけんする。");
   assert.equal(r.manual, 1);
 });
 test("ツール・ファンの常時効果", () => {

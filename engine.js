@@ -4,7 +4,7 @@
 // アーツ（エールの色・特攻）・ダメージ・ダウン・ライフ・勝敗。
 // カードごとの効果テキストは自動処理しない（手動操作 m* で反映する）。
 
-import { passiveBonus, passiveMods, triggered, abilityTexts } from "./effects.js";
+import { passiveBonus, passiveMods, triggered, abilityTexts, artsRules, condCheck } from "./effects.js";
 
 const HIST_MAX = 400;   // 巻き戻せる操作の数
 
@@ -131,7 +131,7 @@ export class Game {
   passive(h) { return passiveBonus(h.support.map(id => this.def(id)), this.top(h)); }
   hpOf(h) { return (this.top(h).hp || 0) + this.passive(h).hp + this.pmods(h).hp; }
   /** ギフトなどの常に働く修正（アーツ+・HP+・受けるダメージ-） */
-  pmods(h) { try { return passiveMods(this, h); } catch { return { arts: 0, hp: 0, cutArts: 0, cutSpecial: 0 }; } }
+  pmods(h, info) { try { return passiveMods(this, h, info); } catch { return { arts: 0, hp: 0, cutArts: 0, cutSpecial: 0, costDown: {}, batonDown: 0 }; } }
   /** きっかけで働く能力を、画面側の効果の処理に頼む */
   _trigger(h, ev, extra = {}) {
     let items = [];
@@ -355,7 +355,7 @@ export class Game {
           this.log("turn", s.turn, this.P(s.first).name);
           break;
         case "resetActive":
-          if (!this.isFirstTurnOf(pi)) for (const h of this.allH(pi)) h.rest = false;
+          if (!this.isFirstTurnOf(pi)) for (const h of this.allH(pi)) { if (s.mods.some(m => m.noUnrest && m.hid === h.hid && m.until >= s.turn)) continue; h.rest = false; }
           s.step = "resetCenter"; break;
         case "resetCenter":
           this._needCenter(pi); s.step = "resetCollab"; break;
@@ -377,7 +377,7 @@ export class Game {
         case "end":
           this._stage("turnEnd", pi);
           if (s.step === "over") return;
-          s.mods = s.mods.filter(m => m.turn !== s.turn);
+          s.mods = s.mods.filter(m => m.until ? m.until > s.turn : m.turn !== s.turn);
           this._needCenter(pi);
           s.step = "pass"; break;
         case "pass":
@@ -502,9 +502,28 @@ export class Game {
       const col = { 白: "white", 緑: "green", 赤: "red", 青: "blue", 紫: "purple", 黄: "yellow", "◇": "any" }[m[2]];
       for (let k = 0; k < +m[3]; k++) { const i = cost.indexOf(col); if (i >= 0) cost.splice(i, 1); }
     }
-    // このターンの間「アーツに必要な無色-N」
+    // このターンの間「アーツに必要な無色-N」「エールを必要とせずに使える」
+    if (this.s.mods.some(x => x.costFree && x.hid === h.hid && x.turn === this.s.turn)) return [];
     const down = this.s.mods.filter(x => x.costDown && x.kind === "arts" && x.hid === h.hid && x.turn === this.s.turn).reduce((n, x) => n + x.costDown, 0);
     for (let k = 0; k < down; k++) { const i = cost.indexOf("any"); if (i >= 0) cost.splice(i, 1); }
+    // 「このゲームの間、自分の〈X〉全員のアーツに必要な無色-N」
+    for (const gm of this.s.gameMods || []) {
+      if (gm.pi !== pi) continue;
+      const nm = gm.name.match(/〈([^〉]+)〉/);
+      if (nm && !this.hasName(this.top(h), nm[1])) continue;
+      for (let k = 0; k < gm.v; k++) { const i = cost.indexOf("any"); if (i >= 0) cost.splice(i, 1); }
+    }
+    // 常時能力（ギフトなど）による増減
+    const pm = this.pmods(h);
+    if (pm.allColorless) cost = cost.map(() => "any");
+    for (const [c, n] of Object.entries(pm.costDown || {})) {
+      if (n > 0) for (let k = 0; k < n; k++) { const i = cost.indexOf(c); if (i >= 0) cost.splice(i, 1); }
+      else for (let k = 0; k < -n; k++) cost.push(c);
+    }
+    // アーツの文による増減
+    const r = artsRules(this, pi, h.hid, a);
+    for (const [c, n] of Object.entries(r.costDown)) for (let k = 0; k < n; k++) { const i = cost.indexOf(c); if (i >= 0) cost.splice(i, 1); }
+    for (let k = 0; k < r.freeAny; k++) { const i = cost.indexOf("any"); cost.splice(i >= 0 ? i : cost.length - 1, 1); }
     return cost;
   }
   /** 推しの能力（推しスキル・指定の色の〈名前〉の能力）で、デッキの上から公開する枚数の増え方（博衣こより） */
@@ -604,7 +623,9 @@ export class Game {
     const cost = (this.top(p.center).baton || []).slice();
     // このターンの間「バトンタッチに必要な無色-N」
     const down = this.s.mods.filter(x => x.costDown && x.kind === "baton" && x.hid === p.center.hid && x.turn === this.s.turn).reduce((n, x) => n + x.costDown, 0);
-    for (let k = 0; k < down; k++) { const i = cost.indexOf("any"); if (i >= 0) cost.splice(i, 1); }
+    const pd = (this.pmods(p.center).batonDown || 0) + this.s.mods.filter(x => x.batonUp && x.hid === p.center.hid && (x.until ? x.until >= this.s.turn : x.turn === this.s.turn)).reduce((n, x) => n - x.batonUp, 0);
+    for (let k = 0; k < down + Math.max(0, pd); k++) { const i = cost.indexOf("any"); if (i >= 0) cost.splice(i, 1); }
+    for (let k = 0; k < -Math.min(0, pd); k++) cost.push("any");
     return cost;
   }
   canBaton(hid) {
@@ -689,15 +710,10 @@ export class Game {
       const f = this.findH(h.hid);
       for (const ab of abilityTexts(this, h)) {
         for (const s of String(ab.text || "").normalize("NFKC").split(/(?<=。)|\n/)) {
-          const m = s.trim().match(/^(?:\[(センター|コラボ|バック)ポジション限定\])?(?:自分の(.+?)(?:がいる間|がいるなら)、)?相手のホロメンのアーツは、自分のコラボホロメンしか対象にできない。$/);
+          const m = s.trim().match(/^(?:\[(センター|コラボ|バック)ポジション限定\])?(?:(.+?)(?:間|なら)、)?相手のホロメンのアーツは、自分のコラボホロメンしか対象にできない。$/);
           if (!m) continue;
           if (m[1] && { センター: "center", コラボ: "collab", バック: "back" }[m[1]] !== f.pos) continue;
-          if (m[2]) {
-            const cm = m[2].match(/^(#\S+?)を持つ(センター|コラボ)ホロメン$/);
-            if (!cm) continue;
-            const x = P[cm[2] === "センター" ? "center" : "collab"];
-            if (!x || !(this.top(x).tags || []).includes(cm[1])) continue;
-          }
+          if (m[2] && condCheck(this, defPi, h.hid, m[2].replace(/の$/, "")) !== true) continue;
           return P.collab.hid;
         }
       }
@@ -709,20 +725,33 @@ export class Game {
     const a = (this.top(f.h).arts || [])[i]; if (!a) return this.err("e_target");
     if (targetHid) {
       const g = this.findH(targetHid);
-      if (!g || g.pi === f.pi || (this.s.strict && g.pos === "back")) return this.err("e_target");
+      const backOk = m => m.backTarget && m.hid === hid && m.turn === this.s.turn && (!m.need || (m.need === "damaged" ? g.h.dmg > 0 : m.need === "notDebut" ? this.top(g.h).bloom !== "Debut" : this.top(g.h).bloom === m.need));
+      const pb = g && g.pos === "back" && this.s.strict ? (this.pmods(f.h).backTarget || artsRules(this, f.pi, hid, a).backTarget) : null;
+      const pbOk = pb && (pb === true || (pb === "notDebut" ? this.top(g.h).bloom !== "Debut" : this.top(g.h).bloom === pb));
+      if (!g || g.pi === f.pi || (this.s.strict && g.pos === "back" && !pbOk && !this.s.mods.some(backOk))) return this.err("e_target");
       const forced = this.s.strict && this.forcedTarget(g.pi);
       if (forced && forced !== targetHid) return this.err("e_taunt");
       if (this.s.strict && /このアーツは、相手のセンターホロメンしか対象にできない/.test(String(a.text || "").normalize("NFKC")) && g.pos !== "center") return this.err("e_target");
+
     }
     if (!this.s.strict) return this.ok();
     if (this.s.pending.length || f.pi !== this.s.active || this.s.step !== "performance") return this.err("e_phase");
     if (f.pos === "back") return this.err("e_target");
     if (f.h.rest) return this.err("e_rest");
+    const rules = artsRules(this, f.pi, hid, a);
+    if (rules.blocked) return this.err("e_artsCond");
     if (f.h.arts === this.s.turn) {
+      const used = f.h.artsNamesTurn === this.s.turn ? (f.h.artsNames || []) : [];
       // 常闇トワ：センターの〈常闇トワ〉は、アーツの後に、異なるアーツ名のアーツをもう1回使える
-      const again = f.pos === "center" && (f.h.artsNames || []).length === 1 && !f.h.artsNames.includes(a.name) && f.h.artsNamesTurn === this.s.turn
+      const towa = f.pos === "center" && used.length === 1 && !used.includes(a.name)
         && this.stageRe(f.pi, /^自分のセンターの〈([^〉]+)〉は、アーツを使った後、そのホロメンが持つ異なるアーツ名のアーツをもう1回使える/, m => this.hasName(this.top(f.h), m[1]));
-      if (!again) return this.err("e_used");
+      // アーツの文「このアーツを使った後、同じアーツ／異なるアーツをもう1回使える」・効果「このターンの間、同じアーツをもう1回使える」
+      const last = used[used.length - 1];
+      const lastA = (this.top(f.h).arts || []).find(x => x.name === last);
+      const lr = lastA ? artsRules(this, f.pi, hid, lastA) : {};
+      const textAgain = used.length === 1 && ((lr.again === "same" && a.name === last) || (lr.again === "diff" && a.name !== last));
+      const modAgain = used.length === 1 && a.name === last && this.s.mods.some(m => m.again && m.hid === hid && m.turn === this.s.turn);
+      if (!towa && !textAgain && !modAgain) return this.err("e_used");
     }
     // アーツを使うと決めた時点で必要なエールを確かめる（その後の効果のコストでエールが減っても、そのアーツは使える）
     if (!opt.declared && !this.payable(f.h.cheers, this.artsCost(f.pi, f.h, a))) return this.err("e_cheerCost");
@@ -732,9 +761,10 @@ export class Game {
     const f = this.findH(hid), g = this.findH(targetHid);
     const a = this.top(f.h).arts[i];
     let dmg = a.dmg || 0, tk = 0;
-    const tcol = g ? (this.top(g.h).color || []) : [];
+    const allCol = g && this.s.mods.some(m => m.allColor && m.hid === g.h.hid && (m.until ? m.until >= this.s.turn : m.turn === this.s.turn));
+    const tcol = g ? (allCol ? ["white", "green", "red", "blue", "purple", "yellow"] : (this.top(g.h).color || [])) : [];
     for (const x of a.tokkou || []) if (tcol.includes(x.color)) tk += x.val;
-    const mod = this.s.mods.filter(m => m.turn === this.s.turn && (m.hid === hid)).reduce((s, m) => s + m.val, 0) + this.passive(f.h).arts + this.stageArts(f.pi, f.h) + this.stageArtsCount(f.pi, f.h);
+    const mod = this.s.mods.filter(m => (m.until ? m.until >= this.s.turn : m.turn === this.s.turn) && (m.hid === hid)).reduce((s, m) => s + (m.val || 0), 0) + this.passive(f.h).arts + this.pmods(f.h).arts + this.stageArts(f.pi, f.h) + this.stageArtsCount(f.pi, f.h);
     return { base: dmg, tokkou: tk, mod, bonus, total: Math.max(0, dmg + tk + mod + bonus) };
   }
 
@@ -795,11 +825,11 @@ export class Game {
     if (d.limited) p.limitedTurn = this.s.turn;
     if (this.supportNeedsTarget(id)) {
       const f = this.findH(hid); f.h.support.push(id);
-      this.log("attach", p.name, d.name, this.top(f.h).name);
+      this.log("attach", p.name, d.name, this.top(f.h).name, id);
       this._stage("attach", L.pi, { h: f.h, card: id });
     } else {
       p.archive.push(id);
-      this.log("support", p.name, d.name);
+      this.log("support", p.name, d.name, id);
     }
     this._stage("support", L.pi, { card: id });
     return this.ok({ text: d.text });
@@ -832,10 +862,14 @@ export class Game {
     this._artsUsed(f, i);
     const a = this.top(f.h).arts[i];
     // 受ける側の軽減（ギフト・マスコットなど）と「このターンの間、受けるダメージ+」
-    const cut = this.pmods(g.h).cutArts;
+    const dmods = this.pmods(g.h, { attacker: f.h }), amods = this.pmods(f.h);
+    const noCut = amods.noCut || artsRules(this, f.pi, hid, a).noCut;
+    const cut = noCut ? Math.min(0, dmods.cutArts) : dmods.cutArts;
     const taken = this.s.mods.filter(m => m.taken && m.hid === g.h.hid && (m.turn === this.s.turn || m.until >= this.s.turn)).reduce((s2, m) => s2 + m.val, 0);
-    const total = Math.max(0, dm.total - cut + taken);
-    if (cut || taken) dm.total = total;
+    let total = Math.max(0, dm.total - cut + taken);
+    if (dmods.immuneArts && !noCut) total = 0;
+    if (dmods.capArts && total >= dmods.capArts && !noCut) total = 0;
+    if (total !== dm.total) dm.total = total;
     this.log("arts", this.P(f.pi).name, this.top(f.h).name, a.name, this.top(g.h).name, dm.total, dm.tokkou);
     const down = this._damage(g.h, dm.total, { byArts: true });
     this._trigger(f.h, "arts");
@@ -858,7 +892,7 @@ export class Game {
     });
   }
   _damage(h, n, opt = {}) {
-    if (n > 0 && opt.special) n = Math.max(0, n - this.pmods(h).cutSpecial);
+    if (n > 0 && opt.special) { const pm = this.pmods(h); n = pm.immuneSpecial ? 0 : Math.max(0, n - pm.cutSpecial); }
     h.dmg = Math.max(0, h.dmg + n);
     if (n > 0) this._trigger(h, "damaged");
     if (n > 0 && h.dmg >= this.hpOf(h)) { this._down(h, opt); return true; }
@@ -948,10 +982,46 @@ export class Game {
       this._damage(f.h, n, opt);
     });
   }
-  mRest(hid) { return this._m(() => { const f = this.findH(hid); if (f) { f.h.rest = !f.h.rest; this.log("mRest", this.P(f.pi).name, this.top(f.h).name, f.h.rest); } }); }
+  mRest(hid, v) { return this._m(() => { const f = this.findH(hid); if (f) { f.h.rest = v === undefined ? !f.h.rest : !!v; this.log("mRest", this.P(f.pi).name, this.top(f.h).name, f.h.rest); } }); }
   mShuffle(pi, zone = "deck") { return this._m(() => { this.shuffle(this.P(pi)[zone]); this.log("mShuffle", this.P(pi).name, zone); }); }
-  mMod(hid, val) { return this._m(() => { const f = this.findH(hid); if (f) { this.s.mods.push({ hid, val, turn: this.s.turn }); this.log("mMod", this.P(f.pi).name, this.top(f.h).name, val); } }); }
-  mDice(pi) { this.snapshot(); const v = 1 + Math.floor(this._rand() * 6); this.log("dice", this.P(pi).name, v); return this.ok({ value: v }); }
+  mMod(hid, val, until) { return this._m(() => { const f = this.findH(hid); if (f) { const m = { hid, val, turn: this.s.turn }; if (until) m.until = until; this.s.mods.push(m); this.log("mMod", this.P(f.pi).name, this.top(f.h).name, val); } }); }
+  mDice(pi) {
+    this.snapshot();
+    let v = 1 + Math.floor(this._rand() * 6);
+    const fix = (this.s.diceFix || []).find(x => x.pi === pi && x.turn === this.s.turn);   // 「サイコロの目の数すべてを6として扱う」など
+    if (fix) v = fix.double ? v * 2 : fix.v;
+    this.log("dice", this.P(pi).name, v);
+    return this.ok({ value: v });
+  }
+  /** ライフを直接減らす（減ったライフはエールとしてホロメンに付ける） */
+  mLifeLoss(pi, n) {
+    return this._m(() => {
+      const p = this.P(pi);
+      for (let i = 0; i < n && p.life.length; i++) {
+        p.lifeLost++;
+        const card = p.life.shift();
+        if (this.allH(pi).length) this.s.pending.push({ kind: "lifeCheer", p: pi, card }); else p.archive.push(card);
+      }
+      this.log("lifeLoss", p.name, n);
+      this._checkWin();
+    });
+  }
+  /** 残りHPを N にする */
+  mSetHP(hid, n) { return this._m(() => { const f = this.findH(hid); if (!f) return this.err("e_target"); f.h.dmg = Math.max(0, this.hpOf(f.h) - n); this.log("mDamage", this.P(f.pi).name, this.top(f.h).name, 0); }); }
+  /** 効果によるBloom（ターンの制限は見ないが、名前とBloomレベルは確かめる） */
+  mBloomFx(id, hid) {
+    return this._m(() => {
+      const f = this.findH(hid), d = this.def(id); if (!f || !d) return this.err("e_target");
+      const top = this.top(f.h);
+      const a = LEVEL[top.bloom], b = LEVEL[d.bloom];
+      const nameOk = d.name === top.name || (d.extra || "").includes("〈" + top.name + "〉") || (top.extra || "").includes("〈" + d.name + "〉");
+      if (!nameOk || a === undefined || b === undefined || b === 0 || !(b === a + 1 || (b === a && a >= 1))) return this.err("e_bloom");
+      this._detach(id);
+      f.h.cards.push(id); f.h.bloomed = this.s.turn;
+      this.log("bloom", this.P(f.pi).name, d.name, top.name);
+      this._trigger(f.h, "bloom");
+    });
+  }
   mCheerTop(pi, hid) {
     return this._m(() => {
       const p = this.P(pi), f = this.findH(hid);
