@@ -44,7 +44,7 @@ export class ProbView {
     const issues = validateDeck(db, d);
     this.el.innerHTML = `
       <div class="row wrap">
-        <label>${esc(t("probDeck"))} <select id="psrc"><option value="current"${this.src === "current" ? " selected" : ""}>${esc(d === this.app.deck ? (this.app.deck.name || t("deck")) : t("deck"))}（${count(this.app.deck.main)}）</option>${saved.map(x => `<option value="${esc(x.id)}"${this.src === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+        <label>${esc(t("probDeck"))} <select id="psrc"><option value="current"${this.src === "current" ? " selected" : ""}>${esc(d === this.app.deck ? (this.app.deck.name || t("deck")) : t("deck"))}</option>${saved.map(x => `<option value="${esc(x.id)}"${this.src === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
         <label>${esc(t("trials"))} <select id="ptr">${[5000, 20000, 100000].map(n => `<option${n === this.trials ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <label>${esc(t("byTurn"))} <select id="pturns">${[3, 5, 8, 10].map(n => `<option${n === this.turns ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <label class="chk"><input id="pfree" type="checkbox"${this.freeMull ? " checked" : ""}>${esc(t("freeMull"))}</label>
