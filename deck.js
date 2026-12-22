@@ -3,7 +3,7 @@ import { t } from "./i18n.js";
 import { esc, cardImgHTML, colorDots, typeLabel, BLOOMS, COLORS, RESTRICTED, prodLabel, isGeneric, genericOrder } from "./data.js";
 import { proxyOn, setProxyOn, openProxyManager } from "./proxy.js";
 
-export function emptyDeck() { return { name: "", oshi: null, main: {}, cheer: {} }; }
+export function emptyDeck() { return { name: "", oshi: null, main: {}, cheer: {}, art: {} }; }
 export function count(obj) { return Object.values(obj || {}).reduce((s, n) => s + n, 0); }
 
 // デッキコード：v1~版~推し~メイン（番号*枚数 をドット区切り）~エール
@@ -81,7 +81,7 @@ export function autoDeck(db, code) {
 
 // ------------------------------------------------------------ 保存まわり
 export function deckEq(a, b) {
-  const n = d => JSON.stringify([d.name || "", d.oshi || "", Object.entries(d.main || {}).sort(), Object.entries(d.cheer || {}).sort()]);
+  const n = d => JSON.stringify([d.name || "", d.oshi || "", Object.entries(d.main || {}).sort(), Object.entries(d.cheer || {}).sort(), Object.entries(d.art || {}).filter(([k, v]) => v).sort()]);
   return n(a) === n(b);
 }
 /** 保存できない理由（枚数オーバー）。無ければ null */
@@ -446,7 +446,7 @@ export class DeckView {
       const n = this.inDeck(c.no);
       const bar = c.type === "oshi" ? (n ? `<div class="tbar on"><b>✓ ${esc(t("oshiSlot"))}</b></div>` : "")
         : `<div class="tbar${n ? " on" : ""}"><button class="tm"${n ? "" : " disabled"}>−</button><b>${n}</b><button class="tp"${n >= copyCap(c) ? " disabled" : ""}>＋</button>${c.type === "cheer" ? cheerBtn(c, n) : (() => { const cap = copyCap(c); const v = cap === Infinity ? n + 4 : cap; return `<button class="t4" data-n="${v}"${cap !== Infinity && n >= cap ? " disabled" : ""}>${cap === Infinity ? "+4" : cap}</button>`; })()}</div>`;
-      return `<div class="tile${n ? " in" : ""}" data-no="${esc(c.no)}" title="${esc(c.name)}">${cardImgHTML(db, c.no)}<button class="info-btn" aria-label="info">i</button>${bar}</div>`;
+      return `<div class="tile${n ? " in" : ""}" data-no="${esc(c.no)}" title="${esc(c.name)}">${cardImgHTML(db, c.no, { art: this.app.deck.art })}<button class="info-btn" aria-label="info">i</button>${bar}</div>`;
     }).join("");
     const mb = this.el.querySelector("#dmore");
     mb.hidden = list.length <= this.limit;
@@ -481,6 +481,30 @@ export class DeckView {
     }
     this.changed();
   }
+  /** レアリティ（イラスト）を選ぶ。デッキに保存され、対戦の盤面にも出る */
+  chooseRare(no) {
+    const db = this.app.db, d = this.app.deck, c = db.get(no);
+    const prs = db.printsOf(no); if (!prs.length) return;
+    const cur = db.printFor(no, d.art);
+    const setName = p => (p.sets || []).map(s => s).join(" / ");
+    const html = `<h3>${esc(t("changeRare"))}</h3><p class="small">${esc(c ? c.name : no)}（${esc(no)}）｜${esc(t("rareHint"))}</p>
+      <div class="rarelist">${prs.map((p, i) => `<button type="button" class="rarec${p === cur ? " on" : ""}" data-i="${i}">${cardImgHTML(db, no, { print: p })}<span class="rbadge r-${esc(p.rare)}">${esc(p.rare)}</span><small>${esc(setName(p))}</small>${p === cur ? `<b class="rcur">✓ ${esc(t("rareCurrent"))}</b>` : ""}</button>`).join("")}</div>
+      <div class="rarebar"><button type="button" class="ghost" id="rareAll">${esc(t("rareApplyBase"))}</button></div>`;
+    this.app.modal(html, body => {
+      body.querySelectorAll(".rarec").forEach(b => b.addEventListener("click", () => {
+        const p = prs[+b.dataset.i];
+        d.art = d.art || {};
+        if (p === db.basePrint(no)) delete d.art[no]; else d.art[no] = p.img;
+        this.app.closeModal(); this.changed(); this.render();
+        this.app.toast(t("rareSet", c ? c.name : no, p.rare));
+      }));
+      body.querySelector("#rareAll").addEventListener("click", () => {
+        if (!Object.keys(d.art || {}).length) { this.app.closeModal(); return; }
+        if (!confirm(t("rareResetConfirm"))) return;
+        d.art = {}; this.app.closeModal(); this.changed(); this.render();
+      });
+    });
+  }
   setCount(no, n) {
     const c = this.app.db.get(no), d = this.app.deck; if (!c || c.type === "oshi") return;
     const box = c.type === "cheer" ? d.cheer : d.main;
@@ -514,7 +538,9 @@ export class DeckView {
       const c = db.get(no);
       const sub = c ? (c.type === "holomem" ? `${c.bloom || ""}${c.buzz ? " Buzz" : ""} HP${c.hp || ""}` : typeLabel(c)) : "";
       const over = zone === "main" && c && n > (RESTRICTED[no] ?? (c.any ? 99 : 4));
-      return `<li data-no="${esc(no)}" data-zone="${zone}"${over ? ' class="overc"' : ""}><span class="mini">${cardImgHTML(db, no)}</span><span class="nm"><a href="#" class="cn">${esc(c ? c.name : no)}</a><small>${esc(no)}｜${esc(sub)} ${c ? colorDots(c.color) : ""}</small></span><span class="qty">${zone === "oshi" ? `<button class="small minus">×</button>` : `<button class="small minus">−</button><b>${n}</b><button class="small plus">＋</button>`}</span></li>`;
+      const prs = db.printsOf(no), cur = db.printFor(no, d.art);
+      const rbtn = prs.length > 1 ? `<button type="button" class="small rarebtn" title="${esc(t("changeRare"))}" aria-label="${esc(t("changeRare"))}"><span class="rbadge r-${esc(cur ? cur.rare : "")}">${esc(cur ? cur.rare : "?")}</span>▾</button>` : cur ? `<span class="rbadge r-${esc(cur.rare)} rfix">${esc(cur.rare)}</span>` : "";
+      return `<li data-no="${esc(no)}" data-zone="${zone}"${over ? ' class="overc"' : ""}><span class="mini">${cardImgHTML(db, no, { art: d.art })}</span><span class="nm"><a href="#" class="cn">${esc(c ? c.name : no)}</a><small>${esc(no)}｜${esc(sub)} ${c ? colorDots(c.color) : ""}</small>${rbtn}</span><span class="qty">${zone === "oshi" ? `<button class="small minus">×</button>` : `<button class="small minus">−</button><b>${n}</b><button class="small plus">＋</button>`}</span></li>`;
     };
     const groups = GROUPS.map(([k, f]) => [k, []]);
     for (const [no, n] of Object.entries(d.main)) {
@@ -619,6 +645,7 @@ export class DeckView {
       const no = li.dataset.no;
       li.querySelector(".cn").addEventListener("click", e => { e.preventDefault(); this.app.showCard(no); });
       li.querySelector(".mini").addEventListener("click", () => this.app.showCard(no));
+      const rb = li.querySelector(".rarebtn"); if (rb) rb.addEventListener("click", () => this.chooseRare(no));
       li.querySelector(".minus").addEventListener("click", () => this.add(no, -1));
       const p = li.querySelector(".plus"); if (p) p.addEventListener("click", () => this.add(no, 1));
     });

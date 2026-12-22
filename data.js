@@ -67,6 +67,13 @@ export class CardDB {
     const list = this.printsByNo.get(no) || [];
     return list.find(p => BASE_RARES.includes(p.rare)) || list[0] || null;
   }
+  /** そのカードの全レアリティ（基本レアリティが先） */
+  printsOf(no) { return this.printsByNo.get(no) || []; }
+  /** デッキで選んだレアリティ（art: { カード番号: 画像のパス }）。無ければ基本レアリティ */
+  printFor(no, art) {
+    const want = art && art[no];
+    return (want && this.printsOf(no).find(p => p.img === want)) || this.basePrint(no);
+  }
   img(printOrNo) {
     const p = typeof printOrNo === "string" ? this.basePrint(printOrNo) : printOrNo;
     if (p && p.img && p.img.startsWith("proxy:")) return (this.proxyImages || {})[p.no] || "";
@@ -79,7 +86,10 @@ export class CardDB {
   }
   search(f = {}) {
     const q = norm(f.q || "");
-    return this.cards.filter(c => {
+    const words = q ? q.split(/\s+/).filter(Boolean) : [];
+    const textToo = f.text !== false;      // カード名だけでなく、効果テキスト・タグ・種類も検索する
+    const nameHit = new Set();
+    const list = this.cards.filter(c => {
       if (f.type) {
         if (f.type === "buzz") { if (!c.buzz) return false; }
         else if (f.type.startsWith("sub_")) { if (c.type !== "support" || c.sub !== f.type.slice(4)) return false; }
@@ -91,12 +101,18 @@ export class CardDB {
       }
       if (f.bloom && c.bloom !== f.bloom) return false;
       if (f.set && !(this.cardSets.get(c.no) || new Set()).has(f.set)) return false;
-      if (q) {
-        const hay = norm(c.name + " " + c.no + " " + (c.tags || []).join(" ") + (f.text ? " " + cardText(c) : ""));
-        if (!q.split(/\s+/).every(w => hay.includes(w))) return false;
+      if (words.length) {
+        const head = norm(c.name + " " + c.no + " " + (c.tags || []).join(" "));
+        if (words.every(w => head.includes(w))) { nameHit.add(c); return true; }
+        if (!textToo) return false;
+        const hay = head + " " + norm(cardText(c) + " " + typeLabel(c) + " " + (c.bloom || "") + " " + (c.typeLabel || ""));
+        if (!words.every(w => hay.includes(w))) return false;
       }
       return true;
     });
+    // 名前・番号・タグで当たったカードを先に、テキストで当たったカードを後に並べる
+    if (!words.length) return list;
+    return [...list.filter(c => nameHit.has(c)), ...list.filter(c => !nameHit.has(c))];
   }
 }
 
@@ -218,7 +234,7 @@ export function genericOrder(c) {
 
 export function cardImgHTML(db, no, opts = {}) {
   const c = db.get(no);
-  const src = opts.print ? db.img(opts.print) : db.img(no);
+  const src = opts.print ? db.img(opts.print) : opts.art && opts.art[no] ? db.img(db.printFor(no, opts.art)) : db.img(no);
   const name = c ? c.name : no;
   const alt = esc(name);
   const fallback = c ? fallbackHTML(c) : esc(no);
