@@ -188,7 +188,9 @@ export class BoardView {
     const pd = s.pending[0];
     const phase = g.phase();
     const top = s.solo ? null : 1, bottom = 0;
-    const activeName = g.P(s.active).name;
+    // 準備中（マリガン・配置）は、いま決める人を出す（先攻／後攻つき）
+    const setupPh = phase === "setup" && pd && !s.solo;
+    const activeName = setupPh ? `${g.P(pd.p).name}（${t(pd.p === s.first ? "firstSide" : "secondSide")}）` : g.P(s.active).name;
     this.el.innerHTML = `
       <div class="bar">
         ${s.turn ? `<b>${esc(t("turn", s.turn))}</b>` : ""} <span class="ph">${esc(activeName)}｜${esc(t("ph_" + phase))}</span>

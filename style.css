@@ -823,3 +823,7 @@ dialog.hasbar .fxbar #fxok { min-width: 120px; min-height: 44px; font-size: 16px
 .slist2 .sops .sEdit.on { background: transparent; color: var(--accent); }
 .slist2 .nm b, .slist2 .nm small { white-space: normal; overflow: visible; }
 @media (max-width: 380px) { .slist2 .sops button { min-width: 44px; padding: 4px 5px; } .slist2 .sops button small { font-size: 11px; } }
+
+/* マリガン・配置で上側のプレイヤーへ移動したとき、名前（先攻／後攻）が上のタブに隠れないように */
+.pside { scroll-margin-top: 64px; }
+@media (max-width: 699px) { .pside { scroll-margin-top: 58px; } }

@@ -222,6 +222,7 @@ export class Game {
     });
     this.log("start", s.players[s.first].name);
     const order = s.solo ? [0] : [s.first, 1 - s.first];
+    s.active = s.first;   // 準備中も「先攻」を手番として扱う（先攻から決める）
     for (const pi of order) s.pending.push({ kind: "mulligan", p: pi });
     for (const pi of order) s.pending.push({ kind: "setup", p: pi });
     this._autoPending();

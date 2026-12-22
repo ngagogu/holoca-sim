@@ -99,7 +99,7 @@ const DICT = {
     a_draw: "1枚引く", a_shuffle: "シャッフル", a_search: "中身を見る・探す", a_lookTop: "上から見る", a_dice: "サイコロ", a_mod: "アーツ修正（このターン）",
     a_placeCenter: "センターに出す", a_placeCollab: "コラボに出す", a_lifeToHolomem: "ライフのエールを送る", a_toLife: "ライフへ", a_toCheerDeck: "エールデッキへ",
     chooseTarget: "対象を選んでください", cancel: "キャンセル", ok: "OK", manual: "手動",
-    firstSide: "先攻", secondSide: "後攻", mc_keep: "キープ", mc_mull: "マリガンした", mc_forced: "Debutが無く引き直し", mc_wait: "考え中", mc_after: "先攻が決めてから", mc_now: "決める番", p_mulligan: "マリガンしますか？", p_mullYes: "マリガンする", p_mullNo: "このまま", p_mullReturn: n => `手札から${n}枚選んでデッキの下に戻してください`,
+    firstSide: "先攻", secondSide: "後攻", mc_keep: "キープ", mc_mull: "マリガンした", mc_forced: "Debutが無く引き直し", mc_wait: "考え中", mc_after: "先攻が決めてから", mc_now: "決める番", p_mulligan: "マリガンしますか？", p_mullYes: "マリガンする", p_mullNo: "キープ", p_mullReturn: n => `手札から${n}枚選んでデッキの下に戻してください`,
     p_setup: "手札のカードをタップして、最初に出すホロメンを選んでください", p_setupDone: "この配置で決定",
     su_center: "に出すDebutを1枚タップ（必須）", su_centerOk: "決まりました（もう一度タップで取り消し）", su_back: n => `に出すDebut／Spotをタップ（任意・5枚まで、いま${n}枚）`,
     planned: "予定", emptyCenter: "空き", emptyCollab: "空き", emptyBack: "空き",
