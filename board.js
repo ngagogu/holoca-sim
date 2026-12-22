@@ -260,7 +260,7 @@ export class BoardView {
     const cell = (cls, label, inner, empty) => `<div class="cell ${cls}${empty ? " empty" : ""}">${label ? `<span class="slbl">${esc(label)}</span>` : ""}${inner}${empty ? `<span class="emptyslot">${esc(empty)}</span>` : ""}</div>`;
     // 準備（配置）中は、選んだカードを置き場所に「予定」として出す
     const setupMine = pd && pd.kind === "setup" && pd.p === pi && !hide;
-    const ghost = id => `<div class="ghost">${this.cimg(id)}<span class="gtag">${esc(t("planned"))}</span></div>`;
+    const ghost = id => `<div class="ghost">${cardImgHTML(db, g.s.cards[id].no)}<span class="gtag">${esc(t("planned"))}</span></div>`;
     const centerInner = p.center ? this.hHTML(p.center) : setupMine && this.setupCenter ? ghost(this.setupCenter) : "";
     const backInner = p.back.length ? p.back.map(h => this.hHTML(h)).join("") : setupMine ? [...this.sel].map(ghost).join("") : "";
     const right = isTop
@@ -268,17 +268,17 @@ export class BoardView {
       : zone("holopower", t("z_holo"), p.holopower.length) + zone("deck", t("z_deck"), p.deck.length);
     const mat = `<div class="mat ${isTop ? "opp" : "me"}">
       ${cell("c-life", "", zone("life", t("z_life"), p.life.length))}
-      ${cell("c-cheer", "", zone("cheerDeck", t("z_cheer"), p.cheerDeck.length, lastCheer ? `<div class="newcheer">${this.cimg(lastCheer)}</div>` : ""))}
+      ${cell("c-cheer", "", zone("cheerDeck", t("z_cheer"), p.cheerDeck.length, lastCheer ? `<div class="newcheer">${cardImgHTML(db, g.s.cards[lastCheer].no)}</div>` : ""))}
       ${cell("c-collab", t("collab"), p.collab ? this.hHTML(p.collab) : "", p.collab ? "" : t("emptyCollab"))}
       ${cell("c-center", t("center"), centerInner, centerInner ? "" : t("emptyCenter"))}
-      ${cell("c-oshi", t("oshiSlot"), `<div class="oshi" data-kind="oshi" data-p="${pi}">${oshi ? cardImgHTML(db, oshi.no, { art: p.art }) : ""}<div class="skchips">${chips}</div></div>`)}
+      ${cell("c-oshi", t("oshiSlot"), `<div class="oshi" data-kind="oshi" data-p="${pi}">${oshi ? cardImgHTML(db, oshi.no) : ""}<div class="skchips">${chips}</div></div>`)}
       ${cell("c-rtop", "", right)}
       ${cell("c-back", t("back") + (p.back.length ? ` ${p.back.length}/5` : setupMine && this.sel.size ? ` ${this.sel.size}/5` : ""), `<div class="backrow">${backInner}</div>`, backInner ? "" : t("emptyBack"))}
       ${cell("c-arch", "", zone("archive", t("z_arch"), p.archive.length))}
     </div>`;
     const hand = hide
       ? `<div class="hand hidden-hand"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(() => `<div class="cback"></div>`).join("")}</div>`
-      : `<div class="hand"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(id => `<div class="hc${this.sel.has(id) ? " sel" : ""}${this.setupCenter === id ? " selc" : ""}${this.pick && this.pick.cands.has("c:" + id) ? " cand" : ""}" data-kind="hand" data-id="${id}" data-p="${pi}">${this.cimg(id)}${this.setupCenter === id ? `<span class="htag c">${esc(t("center"))}</span>` : this.sel.has(id) && setupMine ? `<span class="htag b">${esc(t("back"))}</span>` : ""}</div>`).join("")}</div>`;
+      : `<div class="hand"><span class="slbl">${esc(t("hand"))} ${p.hand.length}</span>${p.hand.map(id => `<div class="hc${this.sel.has(id) ? " sel" : ""}${this.setupCenter === id ? " selc" : ""}${this.pick && this.pick.cands.has("c:" + id) ? " cand" : ""}" data-kind="hand" data-id="${id}" data-p="${pi}">${cardImgHTML(db, g.s.cards[id].no)}${this.setupCenter === id ? `<span class="htag c">${esc(t("center"))}</span>` : this.sel.has(id) && setupMine ? `<span class="htag b">${esc(t("back"))}</span>` : ""}</div>`).join("")}</div>`;
     const active = g.s.active === pi && !g.s.solo ? " active-side" : "";
     return `<div class="pside ${isTop ? "top" : "bottom"}${active}" data-p="${pi}">
       <div class="pname">${g.s.solo ? "" : `<span class="fstb${pi === g.s.first ? " first" : ""}">${esc(t(pi === g.s.first ? "firstSide" : "secondSide"))}</span>`}${esc(p.name)}${g.s.winner === pi ? " 🏆" : ""}</div>
@@ -298,7 +298,7 @@ export class BoardView {
     const cand = (this.pick && this.pick.cands.has("h:" + h.hid)) || pendCand ? " cand" : "";
     const mods = g.s.mods.filter(m => m.hid === h.hid && m.turn === g.s.turn).reduce((s, m) => s + m.val, 0);
     return `<div class="hm${h.rest ? " rest" : ""}${cand}" data-kind="h" data-hid="${h.hid}">
-      ${this.cimg(h.cards.at(-1))}
+      ${cardImgHTML(this.app.db, d.no)}
       ${h.cards.length > 1 ? `<span class="stack">×${h.cards.length}</span>` : ""}
       <span class="hpb${h.dmg ? " dmg" : ""}">${hp - h.dmg}/${hp}</span>
       ${mods ? `<span class="modb">${mods > 0 ? "+" : ""}${mods}</span>` : ""}
@@ -307,8 +307,6 @@ export class BoardView {
     </div>`;
   }
 
-  /** 盤面のカードの画像（持ち主のデッキで選んだレアリティ） */
-  cimg(id) { const c = this.g.s.cards[id]; return cardImgHTML(this.app.db, c.no, { art: (this.g.P(c.owner) || {}).art }); }
   detailHTML(no) {
     const db = this.app.db, c = db.get(no);
     if (!c) return "";
@@ -633,7 +631,7 @@ export class BoardView {
       const cheers = {}; h.cheers.forEach(id => { const c = g.cheerColor(id); cheers[c] = (cheers[c] || 0) + 1; });
       const ch = Object.entries(cheers).map(([c, n]) => `<span class="dot c-${c}"></span>${n}`).join(" ");
       const sup = h.support.map(id => g.def(id).name).join("・");
-      return `<div class="pkc${h.rest ? " rest" : ""}"><div class="pkpos">${esc(pos)}${h.rest ? "（" + esc(t("rested")) + "）" : ""}</div>${this.cimg(h.cards.at(-1))}
+      return `<div class="pkc${h.rest ? " rest" : ""}"><div class="pkpos">${esc(pos)}${h.rest ? "（" + esc(t("rested")) + "）" : ""}</div>${cardImgHTML(db, g.s.cards[h.cards.at(-1)].no)}
         <small><b>HP ${Math.max(0, hp - h.dmg)}/${hp}</b>${d.bloom ? "｜" + esc(d.bloom) : ""}</small><small>${esc(t("z_cheer"))} ${ch || "0"}</small>${sup ? `<small class="pksup">${esc(sup)}</small>` : ""}</div>`;
     };
     const stage = q => {
@@ -644,7 +642,7 @@ export class BoardView {
       const info = `${esc(t("z_life"))} ${Q.life.length}｜${esc(t("z_deck"))} ${Q.deck.length}｜${esc(t("z_holo"))} ${Q.holopower.length}｜${esc(t("z_arch"))} ${Q.archive.length}｜${esc(t("hand"))} ${Q.hand.length}`;
       return `<p class="small muted">${info}</p><div class="pkgrid">${out.join("") || `<span class="muted">—</span>`}</div>`;
     };
-    const hand = `<div class="pkgrid">${P.hand.map(id => `<div class="pkc">${this.cimg(id)}<small>${esc(g.def(id).name)}</small></div>`).join("") || `<span class="muted">—</span>`}</div>`;
+    const hand = `<div class="pkgrid">${P.hand.map(id => `<div class="pkc">${cardImgHTML(db, g.s.cards[id].no)}<small>${esc(g.def(id).name)}</small></div>`).join("") || `<span class="muted">—</span>`}</div>`;
     const tabs = [["fxsel", t("fxTabPick")], ["fxhand", `${t("hand")} ${P.hand.length}`], ["fxme", t("fxTabMine")]];
     if (opp !== null) tabs.push(["fxopp", t("fxTabOpp")]);
     return {
@@ -673,7 +671,7 @@ export class BoardView {
         const sel = new Set();
         const cnt = selectable ? `<p class="small fxcnt">${esc(t("fxCount", ok.size, ids.length))}</p>` : "";
         const p = pk();
-        const html = `${head(title)}${p ? p.tabs : ""}<div class="pkp" data-p="fxsel">${cnt}<div class="fxcards">${ids.map(id => `<button type="button" class="fxc${ok.has(id) ? "" : " dim"}" data-id="${id}"${ok.has(id) ? "" : " disabled"}>${this.cimg(id)}<small>${esc(g.def(id).name)}</small></button>`).join("")}</div></div>${p ? p.panels : ""}
+        const html = `${head(title)}${p ? p.tabs : ""}<div class="pkp" data-p="fxsel">${cnt}<div class="fxcards">${ids.map(id => `<button type="button" class="fxc${ok.has(id) ? "" : " dim"}" data-id="${id}"${ok.has(id) ? "" : " disabled"}>${cardImgHTML(db, g.s.cards[id].no)}<small>${esc(g.def(id).name)}</small></button>`).join("")}</div></div>${p ? p.panels : ""}
           <div class="fxbar"><span id="fxn"></span><button type="button" id="fxok">${esc(t("ok"))}</button></div>`;
         return modalPromise(html, (body, finish) => {
           if (p) p.bind(body);
@@ -777,7 +775,7 @@ export class BoardView {
       return b.filter(([z]) => z !== zone && !(zone === "deck" && (z === "deckTop" || z === "deckBottom") && false)).map(([z, l]) => `<button class="small" data-a="${z}" data-id="${id}">${esc(l)}</button>`).join("");
     };
     const title = `${esc(g.P(pi).name)}｜${esc(ZN[lang()][zone] || zone)}（${ids.length}）`;
-    this.app.modal(`<h3>${title}</h3><div class="vlist">${ids.map(id => `<div class="vi">${this.cimg(id)}<div class="vb"><small>${esc(g.def(id).name)}</small>${btns(id)}</div></div>`).join("") || "-"}</div>
+    this.app.modal(`<h3>${title}</h3><div class="vlist">${ids.map(id => `<div class="vi">${cardImgHTML(db, g.s.cards[id].no)}<div class="vb"><small>${esc(g.def(id).name)}</small>${btns(id)}</div></div>`).join("") || "-"}</div>
       ${zone === "deck" || zone === "cheerDeck" ? `<p><button id="vshuf" class="small">${esc(t("shuffleAfter"))}</button></p>` : ""}`, body => {
       body.addEventListener("click", ev => {
         const b = ev.target.closest("button[data-a]");
@@ -800,7 +798,7 @@ export class BoardView {
     const list = mode === "all" ? [...f.h.cards.slice(0, -1).map(id => ["stack", id]), ...f.h.support.map(id => ["support", id]), ...f.h.cheers.map(id => ["cheer", id])] : f.h.cheers.map(id => ["cheer", id]);
     const chosen = new Set();
     const html = `<h3>${esc(g.top(f.h).name)}</h3>${mode === "pay" ? `<p>${esc(t("p_batonPay", opt.n))}</p>` : ""}
-      <div class="vlist">${list.map(([z, id]) => `<div class="vi" data-id="${id}">${this.cimg(id)}<div class="vb"><small>${esc(g.def(id).name)}</small>
+      <div class="vlist">${list.map(([z, id]) => `<div class="vi" data-id="${id}">${cardImgHTML(db, g.s.cards[id].no)}<div class="vb"><small>${esc(g.def(id).name)}</small>
         ${mode === "pay" ? "" : mode === "move" ? `<button class="small" data-a="move" data-id="${id}">${esc(t("a_moveCheer"))}</button>` :
           `<button class="small" data-a="archive" data-id="${id}">${esc(t("toArchiveBtn"))}</button>${mode === "all" ? `<button class="small" data-a="hand" data-id="${id}">${esc(t("toHandBtn"))}</button>` : ""}`}</div></div>`).join("")}</div>
       ${mode === "pay" ? `<p><button id="payok" disabled>${esc(t("ok"))}</button></p>` : ""}`;
