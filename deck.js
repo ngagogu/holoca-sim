@@ -564,8 +564,8 @@ export class DeckView {
         <button type="button" class="sOpen" title="${esc(isCur ? t("editing") : t("openDeck"))}"><span class="mini">${o ? cardImgHTML(db, o.no) : ""}</span>
           <span class="nm"><b>${esc(x.name || t("noName"))}</b><small>${esc(t("oshiSlot"))}：${esc(o ? o.name : "—")}</small>
           <small><span class="${ok ? "okc" : "ngc"}">${ok ? "✓" : "⚠"} ${count(x.deck.main)}/50・${esc(t("cheer"))}${count(x.deck.cheer)}/20</span>｜${esc(when(x.updated))}</small></span>
-          ${isCur ? `<span class="svtag">${esc(t("editing"))}${dirty ? "＊" : ""}</span>` : `<span class="svgo">${esc(t("open"))} ›</span>`}</button>
-        <span class="sops"><button type="button" class="sRen" title="${esc(t("rename"))}" aria-label="${esc(t("rename"))}">✏️<small>${esc(t("renameS"))}</small></button><button type="button" class="sCopy" title="${esc(t("duplicate"))}" aria-label="${esc(t("duplicate"))}">📄<small>${esc(t("duplicateS"))}</small></button><button type="button" class="sDel" title="${esc(t("deleteDeck"))}" aria-label="${esc(t("deleteDeck"))}">🗑<small>${esc(t("deleteS"))}</small></button></span></li>`;
+          ${isCur ? `<span class="svtag">${esc(t("editing"))}${dirty ? "＊" : ""}</span>` : ""}</button>
+        <span class="sops"><button type="button" class="sEdit${isCur ? " on" : ""}" title="${esc(t("editDeck"))}">📝 ${esc(isCur ? t("editingNow") : t("editDeck"))}</button><button type="button" class="sRen" title="${esc(t("rename"))}" aria-label="${esc(t("rename"))}">🏷️<small>${esc(t("renameS"))}</small></button><button type="button" class="sCopy" title="${esc(t("duplicate"))}" aria-label="${esc(t("duplicate"))}">📄<small>${esc(t("duplicateS"))}</small></button><button type="button" class="sDel" title="${esc(t("deleteDeck"))}" aria-label="${esc(t("deleteDeck"))}">🗑<small>${esc(t("deleteS"))}</small></button></span></li>`;
     }).join("") : `<li class="muted sempty">${esc(saved.length ? t("noMatch") : t("noSaved"))}</li>`;
     const status = !cur ? (nm || d.oshi ? `<span class="ngc">● ${esc(t("notSavedYet"))}</span>` : `<span class="muted">${esc(t("newDeckHint"))}</span>`)
       : dirty ? `<span class="ngc">● ${esc(t("changedUnsaved"))}</span>` : `<span class="okc">✓ ${esc(t("savedMark"))}</span>`;
@@ -652,11 +652,16 @@ export class DeckView {
     // 保存したデッキ
     pane.querySelectorAll(".slist2 li[data-id]").forEach(li => {
       const id = li.dataset.id, x = savedDecks().find(y => y.id === id);
-      li.querySelector(".sOpen").addEventListener("click", () => {
-        if (id === d.id) { this.app.toast(t("alreadyEditing")); return; }
+      const edit = () => {
+        // 編集：このデッキを開いて、デッキ構築の画面に戻る
+        if (id === d.id) { this.togglePane(false); this.app.toast(t("alreadyEditing")); return; }
         if (dirty && (count(d.main) || d.oshi) && !confirm(t("confirmDiscard"))) return;
         this.app.setDeck(Object.assign(emptyDeck(), JSON.parse(JSON.stringify(x.deck)), { id: x.id, name: x.name }));
-      });
+        this.togglePane(false);
+        this.app.toast(t("nowEditing", x.name || t("noName")));
+      };
+      li.querySelector(".sOpen").addEventListener("click", edit);
+      li.querySelector(".sEdit").addEventListener("click", edit);
       li.querySelector(".sCopy").addEventListener("click", () => {
         const c = Object.assign(emptyDeck(), JSON.parse(JSON.stringify(x.deck)), { name: (x.name || "") + " " + t("copySuffix") });
         delete c.id; saveDeck(c, x.edition || this.app.edition, true); this.renderDeck(); this.app.toast("✓ " + t("duplicated"));
