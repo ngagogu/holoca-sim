@@ -1098,3 +1098,30 @@ body[data-tab="home"] #appTitle { visibility: hidden; }
 .deckwrap .pane.search .pg-title { font-size: 34px; margin-top: 0; }
 @media (max-width: 699px) { .pg-title { font-size: 34px; } .deckwrap .pane.search .pg-title { font-size: 28px; } }
 .view > .pg-title { margin-top: 10px; }
+
+/* ===== タブのバーをなくした後：ホームが入口。各画面の左上に「← ホーム」 ===== */
+.homeb { flex: 0 0 auto; background: transparent; color: var(--fg); border: 2px solid var(--fg); border-radius: 0; padding: 5px 12px; font-weight: 800; font-size: 13px; }
+.homeb:hover { background: var(--fg); color: var(--bg); }
+.homeb[hidden] { display: none; }
+#appTitle { cursor: pointer; }
+@media (max-width: 699px) {
+  main { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  footer.foot { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .msum { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .banner, .dock { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .st-go { bottom: max(8px, env(safe-area-inset-bottom)); }
+  /* 各画面では題字を小さく出さず、「← ホーム」だけ（見出しは画面の中に大きく出る） */
+  body:not([data-tab="home"]) #appTitle { display: none; }
+  .homeb { padding: 6px 10px; }
+}
+/* デッキ作製（スマホ）：下の帯の分だけ一覧の下をあける */
+@media (max-width: 699px) { body[data-tab="deck"] main { padding-bottom: calc(80px + env(safe-area-inset-bottom)); } }
+/* カードリスト（スマホ）：横に4枚 */
+@media (max-width: 699px) {
+  .cardlist .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .cardlist .cimg .fb { font-size: 8.5px; padding: 3px; } .cardlist .cimg .fb b { font-size: 9px; }
+}
+.dstart { background: var(--soft) !important; border: 0 !important; border-left: 6px solid var(--c-blue) !important; border-radius: 0 !important; }
+.dstart .dsbtns button { border-radius: 0 !important; border: 1.5px solid var(--fg) !important; }
+.usebar { border-radius: 0 !important; background: var(--soft) !important; }

@@ -51,7 +51,7 @@ export const App = {
     this.tab = tab;
     document.body.style.overflow = "";
     document.body.dataset.tab = tab;
-    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (inPlay ? "play" : tab)));
+    $("homeBtn").hidden = tab === "home";   // 各画面からホームへ戻る
     window.scrollTo(0, 0);
     for (const k of Object.keys(this.views)) $("view-" + k).hidden = k !== tab;
     const v = this.views[tab];
@@ -70,9 +70,8 @@ export const App = {
 function applyTexts() {
   document.documentElement.lang = lang();
   $("appTitle").textContent = t("appTitle");
-  // タブ：文字だけ。各項目にエールの色を1色ずつ（選ぶと、その色の下線）
-  const cols = Object.fromEntries([["home", "ink"], ...MENU.map(([k, c]) => [k, c])]);
-  for (const k of ["home", "play", "deck", "cards", "pack", "prob"]) { const b = $("tab_" + k); b.dataset.c = cols[k]; b.innerHTML = `<span class="tl">${esc(t("tab_" + k))}</span><span class="ts">${esc(t("tabS_" + k))}</span>`; }
+  $("homeBtn").textContent = "← " + t("tab_home");
+  $("homeBtn").setAttribute("aria-label", t("backHome"));
   $("edLbl").textContent = t("edition") + " ";
   $("edition").options[0].textContent = t("edJa");
   $("edition").options[1].textContent = t("edEn");
@@ -122,11 +121,8 @@ function init() {
     const out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     if (out && e.target === $("modal")) App.closeModal();
   });
-  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => {
-    App._askDeckStart = b.dataset.tab === "deck";      // 「デッキ作製」を押したときだけ作り方を選ばせる
-    App.goto(b.dataset.tab);
-    App._askDeckStart = false;
-  }));
+  $("homeBtn").addEventListener("click", () => App.goto("home"));
+  $("appTitle").addEventListener("click", () => App.goto("home"));
   try { const lp = localStorage.getItem("hs.play"); if (PLAY.includes(lp)) App.lastPlay = lp; } catch {}
   $("edition").addEventListener("change", e => loadEdition(e.target.value));
   $("bugBtn").addEventListener("click", () => openBugReport(App));
