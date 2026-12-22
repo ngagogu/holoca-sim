@@ -827,3 +827,22 @@ dialog.hasbar .fxbar #fxok { min-width: 120px; min-height: 44px; font-size: 16px
 /* マリガン・配置で上側のプレイヤーへ移動したとき、名前（先攻／後攻）が上のタブに隠れないように */
 .pside { scroll-margin-top: 64px; }
 @media (max-width: 699px) { .pside { scroll-margin-top: 58px; } }
+
+/* デッキ画面の右側：「編集中のデッキ」と「保存したデッキ」をタブで切り替え */
+.ptabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 3px; border-radius: 10px; background: var(--bg, #f1f3f7); border: 1px solid var(--line); position: sticky; top: 0; z-index: 3; }
+.ptabs button { flex: 1; min-height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--muted, #667); font-weight: 700; font-size: 14px; padding: 6px 4px; }
+.ptabs button.on { background: var(--pane); color: var(--fg); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.ptabs .cnt { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 1.6; }
+.ptabs .ptdot { color: #e0363c; font-style: normal; font-size: 10px; margin-left: 3px; vertical-align: top; }
+.ptab[hidden] { display: none !important; }
+.saved.ptab .sumcur { margin: 0 0 6px; }
+@media (max-width: 699px) { .msum .small { padding-left: 7px; padding-right: 7px; } }
+#msum .small, #msum > span, #msum > b { white-space: nowrap; }
+/* 下の帯：数とボタンが1行に収まるように詰める（狭い画面ではボタンだけ次の行へ） */
+@media (max-width: 699px) {
+  .msum { gap: 5px; padding-left: 10px; padding-right: 7px; font-size: 13px; }
+  .msum .small { padding: 5px 6px; font-size: 13px; }
+  .msum .ms-o, .msum .ms-c { font-size: 12px; }
+  .msum small { display: none; }
+}
+@media (max-width: 380px) { .msum { gap: 4px; padding-left: 8px; padding-right: 5px; } .msum .small { padding: 5px 5px; } }
