@@ -119,7 +119,7 @@ export class BoardView {
         <div class="st-hero-t">${battle ? "⚔️" : "🎲"} ${esc(battle ? t("battleTitle") : t("soloTitle"))}</div>
         <div class="st-hero-s">${esc(t(battle ? "st_battleSub" : "st_soloSub"))}</div>
       </div>
-      ${battle ? `<div class="st-sec"><div class="st-lbl">${esc(t("st_mode"))}</div>${seg("opp", c.cpu ? "cpu" : "human", [["cpu", `🤖 ${esc(t("vsCpu"))}`], ["human", `👥 ${esc(t("st_vsHumanS"))}`]])}</div>` : ""}
+      <div class="st-sec"><div class="st-lbl">${esc(t("st_mode"))}</div>${seg("opp", !battle ? "solo" : c.cpu ? "cpu" : "human", [["cpu", `🤖 ${esc(t("vsCpu"))}`], ["human", `👥 ${esc(t("st_vsHumanS"))}`], ["solo", `🎲 ${esc(t("st_solo"))}`]])}</div>
       <div class="st-sec st-decks">
         ${deckCard(c.d0, "s0", battle ? t("player1") + (c.cpu ? `（${t("st_you")}）` : "") : t("pickDeck"), "p1")}
         ${battle ? `<div class="st-vs"><span>VS</span></div>${deckCard(c.d1, "s1", p2Name, "p2")}` : ""}
@@ -136,9 +136,16 @@ export class BoardView {
     </div>`;
     const q = s => this.el.querySelector(s);
     q("#s0").addEventListener("change", e => { c.d0 = e.target.value; this.renderSetup(); });
+    // 対戦相手：CPU・2人は「対戦」、一人回しは「一人回し」の画面へ
+    this.el.querySelectorAll("[data-opp]").forEach(b => b.addEventListener("click", () => {
+      const v = b.dataset.opp;
+      if (v === "solo") { if (battle) this.app.goto("solo"); return; }
+      const bv = this.app.views.battle;
+      bv.cfg.cpu = v === "cpu";
+      if (battle) this.renderSetup(); else { this.app.goto("battle"); if (!bv.g || bv.g.s.step === "over") bv.renderSetup(); }
+    }));
     if (battle) {
       q("#s1").addEventListener("change", e => { c.d1 = e.target.value; this.renderSetup(); });
-      this.el.querySelectorAll("[data-opp]").forEach(b => b.addEventListener("click", () => { c.cpu = b.dataset.opp === "cpu"; this.renderSetup(); }));
       this.el.querySelectorAll("[data-first]").forEach(b => b.addEventListener("click", () => { c.first = b.dataset.first; this.renderSetup(); }));
       q("#shide").addEventListener("change", e => { c.hide = e.target.checked; });
     }

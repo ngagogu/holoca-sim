@@ -7,17 +7,19 @@ import { PackView } from "./pack.js";
 import { ProbView } from "./prob.js";
 import { BoardView } from "./board.js";
 import { applyProxies } from "./proxy.js";
+import { HomeView, MENU } from "./home.js";
+import { CardsView } from "./cards.js";
 import { openBugReport } from "./bugreport.js";
 
 const $ = id => document.getElementById(id);
-const PLAY = ["battle", "solo", "deck"];
+const PLAY = ["battle", "solo"];   // 「対戦」タブの中：CPU・2人の対戦と一人回し
 
 export const App = {
   edition: "ja",
   db: null,
   deck: emptyDeck(),
   views: {},
-  tab: "battle",
+  tab: "home",
   lastPlay: "battle",
   showCard(no) {
     if (!this.db) return;
@@ -41,15 +43,15 @@ export const App = {
     this._tt = setTimeout(() => { el.hidden = true; }, ms);
   },
   goto(tab) {
-    // 「対戦」の中に 対戦・一人回し・デッキ構築 がある
+    // 「対戦」タブの中に、対戦（CPU・2人）と一人回しがある
     if (tab === "play") tab = this.lastPlay || "battle";
+    if (!this.views[tab]) tab = "home";
     const inPlay = PLAY.includes(tab);
     if (inPlay) { this.lastPlay = tab; try { localStorage.setItem("hs.play", tab); } catch {} }
     this.tab = tab;
     document.body.style.overflow = "";
+    document.body.dataset.tab = tab;
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (inPlay ? "play" : tab)));
-    $("subtabs").hidden = !inPlay;
-    document.querySelectorAll("#subtabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
     window.scrollTo(0, 0);
     for (const k of Object.keys(this.views)) $("view-" + k).hidden = k !== tab;
     const v = this.views[tab];
@@ -68,8 +70,8 @@ export const App = {
 function applyTexts() {
   document.documentElement.lang = lang();
   $("appTitle").textContent = t("appTitle");
-  for (const id of ["tabPlay", "tabPack", "tabProb"]) $(id).innerHTML = `<span class="tl">${esc(t(id))}</span><span class="ts">${esc(t(id + "S"))}</span>`;
-  for (const id of ["subBattle", "subSolo", "subDeck"]) $(id).textContent = t(id);
+  const icons = Object.fromEntries([["home", "🏠"], ...MENU.map(([k, ic]) => [k, ic])]);
+  for (const k of ["home", "play", "deck", "cards", "pack", "prob"]) $("tab_" + k).innerHTML = `<span class="ti">${icons[k]}</span><span class="tl">${esc(t("tab_" + k))}</span><span class="ts">${esc(t("tabS_" + k))}</span>`;
   $("edLbl").textContent = t("edition") + " ";
   $("edition").options[0].textContent = t("edJa");
   $("edition").options[1].textContent = t("edEn");
@@ -104,6 +106,8 @@ async function loadEdition(ed) {
 function init() {
   applyTexts();
   App.views = {
+    home: new HomeView($("view-home"), App),
+    cards: new CardsView($("view-cards"), App),
     deck: new DeckView($("view-deck"), App),
     pack: new PackView($("view-pack"), App),
     prob: new ProbView($("view-prob"), App),
@@ -117,8 +121,8 @@ function init() {
     const out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     if (out && e.target === $("modal")) App.closeModal();
   });
-  document.querySelectorAll("#tabs button, #subtabs button").forEach(b => b.addEventListener("click", () => {
-    App._askDeckStart = b.id === "subDeck";      // 「デッキ構築」を押したときだけ作り方を選ばせる
+  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => {
+    App._askDeckStart = b.dataset.tab === "deck";      // 「デッキ作製」を押したときだけ作り方を選ばせる
     App.goto(b.dataset.tab);
     App._askDeckStart = false;
   }));
@@ -147,7 +151,7 @@ function init() {
   loadEdition(ed === "en" ? "en" : "ja").then(() => {
     if (tabQ && (App.views[tabQ] || tabQ === "play")) App.goto(tabQ);
     else if (m) App.goto("deck");
-    else App.goto("battle");
+    else App.goto("home");
     if (m) {   // 読み込んだら URL からデッキを外す（再読み込みで作業中のデッキを上書きしないため）
       try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&]ed=(ja|en)/, "").replace(/^&/, "?")); } catch {}
       if (App.db) { App.views.deck.changed(); App.toast(t("fromHash"), 5000); }

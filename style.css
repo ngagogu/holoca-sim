@@ -892,3 +892,62 @@ dialog.hasbar .fxbar #fxok { min-width: 120px; min-height: 44px; font-size: 16px
 @media (min-width: 700px) { .st-hero { padding: 22px 24px; } .st-hero-t { font-size: 26px; } .st-decks { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; } .st-wrap.solo .st-decks { display: flex; } .st-vs { flex-direction: column; } .st-vs::before, .st-vs::after { width: 1px; height: 24px; flex: 0 0 auto; } .st-edit { grid-column: 1 / -1; } }
 @media (min-width: 900px) { .st-wrap { max-width: 860px; } }
 @media (max-width: 699px) { .st-hero { padding: 14px 16px 12px; } .st-hero-t { font-size: 20px; } .st-hero-s { font-size: 12px; } .st-wrap { gap: 10px; } .st-sec { padding: 10px; } }
+
+/* ===== 上（PC）・下（スマホ）のタブ：ホーム・対戦・デッキ作製・カードリスト・開封・確率 ===== */
+.tabs .ti { margin-right: 4px; }
+@media (max-width: 699px) {
+  .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 0 4px; font-size: 10.5px; min-height: 48px; letter-spacing: -.02em; }
+  .tabs .ti { margin: 0; font-size: 18px; line-height: 1.1; }
+  .tabs button.on { background: rgba(31,156,240,.12); color: var(--accent); font-weight: 800; }
+}
+@media (max-height: 540px) and (orientation: landscape) { .tabs button { flex-direction: row; } .tabs .ti { margin-right: 3px; font-size: 14px; } }
+
+/* ===== ホーム ===== */
+.hm-wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.hm-hero { position: relative; overflow: hidden; border-radius: 18px; padding: 22px 20px; color: #fff;
+  background: linear-gradient(135deg, #1f9cf0 0%, #6a7bff 55%, #ff5aa5 100%); box-shadow: 0 8px 24px rgba(31,156,240,.25); }
+.hm-hero::after { content: ""; position: absolute; right: -40px; top: -50px; width: 190px; height: 190px; border-radius: 50%; background: rgba(255,255,255,.14); }
+.hm-hero::before { content: ""; position: absolute; right: 80px; bottom: -60px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.1); }
+.hm-title { position: relative; font-size: 24px; font-weight: 900; letter-spacing: .02em; }
+.hm-sub { position: relative; margin-top: 6px; font-size: 13px; opacity: .95; line-height: 1.5; }
+.hm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.hm-tile { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px; min-height: 76px; border-radius: 14px; border: 1px solid var(--line); background: var(--pane); color: var(--fg); box-shadow: 0 2px 8px rgba(0,0,0,.05); cursor: pointer; transition: transform .08s, box-shadow .15s; }
+.hm-tile:hover { box-shadow: 0 6px 16px rgba(31,156,240,.18); transform: translateY(-1px); }
+.hm-tile:active { transform: translateY(0); }
+.hm-ic { flex: 0 0 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.hm-play .hm-ic { background: rgba(31,156,240,.14); }
+.hm-deck .hm-ic, .hm-tile.hm-deck .hm-ic { background: rgba(106,123,255,.14); }
+.hm-cards .hm-ic { background: rgba(16,170,80,.13); }
+.hm-pack .hm-ic { background: rgba(255,90,165,.14); }
+.hm-prob .hm-ic { background: rgba(245,166,35,.16); }
+.hm-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hm-tx b { font-size: 16px; }
+.hm-tx small { font-size: 12px; color: var(--muted, #667); line-height: 1.4; }
+.hm-ar { font-size: 22px; color: var(--muted, #99a); }
+.hm-tile.hm-play { grid-column: 1 / -1; border: 2px solid rgba(31,156,240,.45); }
+.hm-tile.hm-play b { font-size: 18px; }
+div.hm-deck { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; border: 1px dashed var(--line); background: var(--pane); }
+.hm-oshi { flex: 0 0 46px; width: 46px; aspect-ratio: 63 / 88; border-radius: 5px; overflow: hidden; background: var(--line); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.hm-oshi img, .hm-oshi .cimg { width: 100%; height: 100%; object-fit: cover; }
+.hm-dtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hm-dtx b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-dtx small { font-size: 11px; color: var(--muted, #667); }
+.hm-quick { flex: 0 0 auto; font-weight: 800; padding: 9px 12px; border-radius: 10px; border: 0; color: #fff; background: linear-gradient(135deg, #1f9cf0, #ff5aa5); }
+.hm-quick.ghost { background: var(--pane); color: var(--accent); border: 1px solid var(--accent); }
+@media (max-width: 699px) {
+  .hm-hero { padding: 16px; } .hm-title { font-size: 20px; } .hm-sub { font-size: 12px; }
+  .hm-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hm-tile { flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; padding: 12px; }
+  .hm-tile .hm-ar { display: none; }
+  .hm-tile.hm-play { flex-direction: row; align-items: center; }
+  .hm-tile.hm-play .hm-ar { display: inline; }
+  div.hm-deck { flex-wrap: wrap; } .hm-quick { width: 100%; }
+}
+
+/* ===== カードリスト ===== */
+.cardlist .cl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.cardlist .cl-head b { font-size: 18px; }
+.tile.cl { padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.tile.cl:hover { transform: translateY(-2px); }
+.tile.cl { color: var(--fg); font: inherit; text-align: left; }
+@media (min-width: 700px) { .hm-grid { grid-template-columns: 1fr 1fr; } }

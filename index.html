@@ -17,9 +17,12 @@
 <header class="top">
   <h1 id="appTitle">ホロカ シミュレーター</h1>
   <nav id="tabs" class="tabs">
-    <button data-tab="play" class="on" id="tabPlay"></button>
-    <button data-tab="pack" id="tabPack"></button>
-    <button data-tab="prob" id="tabProb"></button>
+    <button data-tab="home" class="on" id="tab_home"></button>
+    <button data-tab="play" id="tab_play"></button>
+    <button data-tab="deck" id="tab_deck"></button>
+    <button data-tab="cards" id="tab_cards"></button>
+    <button data-tab="pack" id="tab_pack"></button>
+    <button data-tab="prob" id="tab_prob"></button>
   </nav>
   <div class="hdr-r">
     <label><span id="edLbl"></span>
@@ -31,16 +34,13 @@
 </header>
 <main>
   <div id="status" class="status"></div>
-  <nav id="subtabs" class="subtabs">
-    <button data-tab="battle" id="subBattle"></button>
-    <button data-tab="solo" id="subSolo"></button>
-    <button data-tab="deck" id="subDeck"></button>
-  </nav>
+  <section id="view-home" class="view"></section>
+  <section id="view-cards" class="view" hidden></section>
   <section id="view-pack" class="view" hidden></section>
   <section id="view-deck" class="view" hidden></section>
   <section id="view-prob" class="view" hidden></section>
   <section id="view-solo" class="view" hidden></section>
-  <section id="view-battle" class="view"></section>
+  <section id="view-battle" class="view" hidden></section>
 </main>
 <footer class="foot"><a href="#" id="offLink"></a> ｜ <a href="#" id="bugLink"></a><br><span id="foot"></span> <span id="dataAt"></span></footer>
 <dialog id="modal"><button type="button" id="modalX" class="mx" aria-label="閉じる">✕</button><div id="modalBody"></div><form method="dialog"><button id="modalClose" class="small"></button></form></dialog>
