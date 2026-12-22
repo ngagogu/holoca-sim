@@ -86,7 +86,7 @@ const DICT = {
     g_cheer: c => `${c}エール（エールステップで来る）`, freeMull: "Debut以外の条件も満たさなければ任意マリガン",
     needDeck: "先に「カード・デッキ」でデッキを作るか、保存したデッキを選んでください",
     // 盤面
-    soloTitle: "一人回し", battleTitle: "対戦", start: "開始", restart: "最初から", vsCpu: "CPUと対戦", vsHuman: "2人で対戦（同じ画面）",
+    soloTitle: "一人回し", battleTitle: "対戦", st_battleSub: "デッキを選んで、CPUか友だちと対戦しよう", st_soloSub: "デッキを1つ選んで、回し方を練習しよう", st_mode: "対戦相手", st_vsHumanS: "2人で対戦", st_you: "あなた", st_ready: "対戦できます", st_readySolo: "このデッキで回せます", st_more: "詳しい設定", st_startBattle: "対戦をはじめる", st_startSolo: "一人回しをはじめる", start: "開始", restart: "最初から", vsCpu: "CPUと対戦", vsHuman: "2人で対戦（同じ画面）",
     player1: "プレイヤー1", player2: "プレイヤー2", cpu: "CPU", pickDeck: "デッキ", firstPlayer: "先攻", random: "ランダム", strict: "ルールを自動チェック",
     hideHand: "相手の手札を隠す", hand: "手札", deckZone: "デッキ", cheerZone: "エールデッキ", lifeZone: "ライフ", holopower: "ホロパワー", archive: "アーカイブ",
     center: "センター", collab: "コラボ", back: "バック", turn: n => `ターン${n}`, undo: "元に戻す", redo: "やり直す", rewind: "巻き戻し", undoUse: "巻き戻し（元に戻す・やり直す）を使う", rewindHelp: "押した操作の「直前」まで戻ります。戻った後に別の操作をすると、それより先の履歴は消えます。", rewound: "巻き戻しました（「やり直す」で進められます）", endTurnTo: n => `ターン終了（→ターン${n}へ）`, log: "ログ",
@@ -208,7 +208,7 @@ const DICT = {
     g_debut: "Debut holomem", g_1st: "1st holomem", g_2nd: "2nd holomem", g_spot: "Spot holomem", g_buzz: "Buzz holomem", g_support: "Any support", g_limited: "LIMITED", g_name: n => `Name "${n}"`,
     g_cheer: c => `${c} cheer (from cheer step)`, freeMull: "Free mulligan if other conditions are not met",
     needDeck: "Build a deck in \"Cards & Deck\" or pick a saved deck first",
-    soloTitle: "Solo Play", battleTitle: "Battle", start: "Start", restart: "New game", vsCpu: "vs CPU", vsHuman: "2 players (same screen)",
+    soloTitle: "Solo Play", battleTitle: "Battle", st_battleSub: "Pick your decks and play the CPU or a friend", st_soloSub: "Pick a deck and practice your plays", st_mode: "Opponent", st_vsHumanS: "2 players", st_you: "you", st_ready: "Ready", st_readySolo: "Ready to play", st_more: "More settings", st_startBattle: "Start battle", st_startSolo: "Start solo play", start: "Start", restart: "New game", vsCpu: "vs CPU", vsHuman: "2 players (same screen)",
     player1: "Player 1", player2: "Player 2", cpu: "CPU", pickDeck: "Deck", firstPlayer: "First", random: "Random", strict: "Enforce rules",
     hideHand: "Hide opponent's hand", hand: "Hand", deckZone: "Deck", cheerZone: "Cheer deck", lifeZone: "Life", holopower: "holo Power", archive: "Archive",
     center: "Center", collab: "Collab", back: "Back", turn: n => `Turn ${n}`, undo: "Undo", redo: "Redo", rewind: "Rewind", undoUse: "Allow rewind (undo / redo)", rewindHelp: "Returns to just before the chosen action. Doing something new afterwards discards the later history.", rewound: "Rewound (use Redo to go forward again)", endTurnTo: n => `End turn (→ Turn ${n})`, log: "Log",

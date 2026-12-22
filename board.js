@@ -96,31 +96,54 @@ export class BoardView {
   renderSetup() {
     const db = this.app.db, c = this.cfg;
     const saved = savedDecks().filter(x => (x.edition || "ja") === this.app.edition);
-    const deckSel = (id, cur) => `<select id="${id}"><option value="current"${cur === "current" ? " selected" : ""}>${esc(this.app.deck.name || t("deck"))}</option>${saved.map(x => `<option value="${esc(x.id)}"${cur === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
-    const issues = k => { const m = validateDeck(db, this.deckOf(k)); return m.length ? `<div class="ng small">⚠ ${m.map(esc).join(" / ")}</div>` : `<div class="ok small">✓ ${esc(t("v_ok"))}</div>`; };
     const battle = this.mode === "battle";
-    this.el.innerHTML = `<div class="setup-box">
-      <h2>${esc(battle ? t("battleTitle") : t("soloTitle"))}</h2>
-      <div class="row wrap"><label>${esc(battle ? t("player1") : t("pickDeck"))} ${deckSel("s0", c.d0)}</label><button id="sgoDeck" class="small">${esc(t("goDeck"))}</button></div>${issues(c.d0)}
-      ${battle ? `<div class="row wrap"><label>${esc(t("player2"))} ${deckSel("s1", c.d1)}</label></div>${issues(c.d1)}
-      <div class="row wrap">
-        <label class="chk"><input type="radio" name="opp" value="cpu"${c.cpu ? " checked" : ""}>${esc(t("vsCpu"))}</label>
-        <label class="chk"><input type="radio" name="opp" value="human"${!c.cpu ? " checked" : ""}>${esc(t("vsHuman"))}</label>
+    const deckSel = (id, cur) => `<select id="${id}" class="st-sel" aria-label="${esc(t("pickDeck"))}"><option value="current"${cur === "current" ? " selected" : ""}>${esc(this.app.deck.name || t("deck"))}（${esc(t("editing"))}）</option>${saved.map(x => `<option value="${esc(x.id)}"${cur === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
+    // デッキのカード：推しの絵・デッキ名（選べる）・ルールを満たしているか・編集
+    const deckCard = (k, id, who, role) => {
+      const d = this.deckOf(k), o = d.oshi && db.get(d.oshi);
+      const m = validateDeck(db, d);
+      return `<div class="st-deck ${role}">
+        <div class="st-oshi">${o ? cardImgHTML(db, o.no, { art: d.art }) : `<span class="st-noshi">?</span>`}</div>
+        <div class="st-dinfo">
+          <span class="st-who">${esc(who)}</span>
+          ${deckSel(id, k)}
+          <span class="st-meta">${o ? `${esc(t("oshiSlot"))}：${esc(o.name)} ${colorDots(o.color)}` : esc(t("v_oshi"))}</span>
+          ${m.length ? `<span class="st-chip ng" title="${esc(m.join(" / "))}">⚠ ${esc(m[0])}${m.length > 1 ? ` ほか${m.length - 1}件` : ""}</span>` : `<span class="st-chip ok">✓ ${esc(t(battle ? "st_ready" : "st_readySolo"))}</span>`}
+        </div>
+      </div>`;
+    };
+    const seg = (name, cur, opts) => `<div class="st-seg" role="radiogroup">${opts.map(([v, l]) => `<button type="button" role="radio" data-${name}="${esc(v)}" class="${cur === v ? "on" : ""}" aria-checked="${cur === v}">${l}</button>`).join("")}</div>`;
+    const p2Name = c.cpu ? t("cpu") : t("player2");
+    this.el.innerHTML = `<div class="st-wrap${battle ? "" : " solo"}">
+      <div class="st-hero">
+        <div class="st-hero-t">${battle ? "⚔️" : "🎲"} ${esc(battle ? t("battleTitle") : t("soloTitle"))}</div>
+        <div class="st-hero-s">${esc(t(battle ? "st_battleSub" : "st_soloSub"))}</div>
       </div>
-      <div class="row wrap"><label>${esc(t("firstPlayer"))} <select id="sfirst">${[["random", t("random")], ["0", t("player1")], ["1", t("player2")]].map(([v, l]) => `<option value="${v}"${c.first === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-      <label class="chk"><input id="shide" type="checkbox"${c.hide ? " checked" : ""}>${esc(t("hideHand"))}</label></div>` : ""}
-      <div class="row wrap"><label class="chk"><input id="sstrict" type="checkbox"${c.strict ? " checked" : ""}>${esc(t("strict"))}</label>
-        <label class="chk"><input id="sundo" type="checkbox"${c.undo ? " checked" : ""}>${esc(t("undoUse"))}</label></div>
-      <p class="muted small">${esc(t(c.fx && this.app.edition === "ja" ? "fxNote" : "effectNote"))}</p>
-      <button id="sstart">${esc(t("start"))}</button></div>`;
+      ${battle ? `<div class="st-sec"><div class="st-lbl">${esc(t("st_mode"))}</div>${seg("opp", c.cpu ? "cpu" : "human", [["cpu", `🤖 ${esc(t("vsCpu"))}`], ["human", `👥 ${esc(t("st_vsHumanS"))}`]])}</div>` : ""}
+      <div class="st-sec st-decks">
+        ${deckCard(c.d0, "s0", battle ? t("player1") + (c.cpu ? `（${t("st_you")}）` : "") : t("pickDeck"), "p1")}
+        ${battle ? `<div class="st-vs"><span>VS</span></div>${deckCard(c.d1, "s1", p2Name, "p2")}` : ""}
+        <button id="sgoDeck" type="button" class="st-edit">${esc(t("goDeck"))}</button>
+      </div>
+      ${battle ? `<div class="st-sec"><div class="st-lbl">${esc(t("firstPlayer"))}</div>${seg("first", c.first, [["random", `🎲 ${esc(t("random"))}`], ["0", esc(t("player1"))], ["1", esc(p2Name)]])}</div>` : ""}
+      <details class="st-sec st-more"><summary>⚙️ ${esc(t("st_more"))}</summary>
+        ${battle ? `<label class="chk"><input id="shide" type="checkbox"${c.hide ? " checked" : ""}>${esc(t("hideHand"))}</label>` : ""}
+        <label class="chk"><input id="sstrict" type="checkbox"${c.strict ? " checked" : ""}>${esc(t("strict"))}</label>
+        <label class="chk"><input id="sundo" type="checkbox"${c.undo ? " checked" : ""}>${esc(t("undoUse"))}</label>
+        <p class="muted small">${esc(t(c.fx && this.app.edition === "ja" ? "fxNote" : "effectNote"))}</p>
+      </details>
+      <div class="st-go"><button id="sstart" type="button">▶ ${esc(t(battle ? "st_startBattle" : "st_startSolo"))}</button></div>
+    </div>`;
     const q = s => this.el.querySelector(s);
     q("#s0").addEventListener("change", e => { c.d0 = e.target.value; this.renderSetup(); });
     if (battle) {
       q("#s1").addEventListener("change", e => { c.d1 = e.target.value; this.renderSetup(); });
-      this.el.querySelectorAll("input[name=opp]").forEach(r => r.addEventListener("change", e => { c.cpu = e.target.value === "cpu"; }));
-      q("#sfirst").addEventListener("change", e => { c.first = e.target.value; });
+      this.el.querySelectorAll("[data-opp]").forEach(b => b.addEventListener("click", () => { c.cpu = b.dataset.opp === "cpu"; this.renderSetup(); }));
+      this.el.querySelectorAll("[data-first]").forEach(b => b.addEventListener("click", () => { c.first = b.dataset.first; this.renderSetup(); }));
       q("#shide").addEventListener("change", e => { c.hide = e.target.checked; });
     }
+    const more = q(".st-more"); if (this._moreOpen) more.open = true;
+    more.addEventListener("toggle", () => { this._moreOpen = more.open; });
     q("#sstrict").addEventListener("change", e => { c.strict = e.target.checked; });
     q("#sundo").addEventListener("change", e => this.setUndo(e.target.checked));
     q("#sstart").addEventListener("click", () => this.start());
