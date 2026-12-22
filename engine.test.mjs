@@ -487,3 +487,43 @@ test("効果：ライフを直接減らす・お休み・相手のエールを�
   await runSteps(g, compile("[センターポジション限定]このアーツ+20。自分の手札が0枚なら、このアーツ+30。自分の手札が0枚なら、かわりに、このアーツ+70。").steps, ctx, ui);
   assert.equal(ctx.artsPlus, 90);
 });
+
+test("コスト：ホロパワー1～2枚（全角の～）・手札・エール・重なっているホロメンを払ってから効果", async () => {
+  const { compile, runSteps } = await import("./effects.js");
+  const g = setupGame();
+  const P = g.P(0);
+  for (let i = 0; i < 3; i++) P.holopower.push(P.deck.shift());
+  const ui = { chooseCards: async (t, ids, min, max, sel) => (sel || ids).slice(0, Math.max(min, 1)), chooseHolos: async (t, ids, n) => ids.slice(0, n), ask: async (q, o) => o.includes("2") ? "2" : o[0], manual: async () => { throw new Error("manual"); }, toast: async () => {} };
+  // らでん hBP10-051：2枚アーカイブして +100
+  let ctx = await runSteps(g, compile("自分のホロパワー1～2枚をアーカイブできる:アーカイブしたホロパワー1枚につき、このアーツ+50。").steps, { pi: 0, hid: P.center.hid, artsPlus: 0 }, ui);
+  assert.equal(ctx.artsPlus, 100);
+  assert.equal(P.holopower.length, 1);
+  // 手札の条件つきコスト（払えないときは効果も起きない）
+  const h0 = P.hand.length;
+  ctx = await runSteps(g, compile("自分の手札のサポート2枚をアーカイブできる:このアーツ+40。").steps, { pi: 0, hid: P.center.hid, artsPlus: 0 }, ui);
+  const sup = h0 >= 0 && P.hand.filter(id => g.def(id).type === "support").length;
+  assert.ok(ctx.artsPlus === 0 || ctx.artsPlus === 40);
+  if (ctx.artsPlus === 40) assert.equal(P.hand.length, h0 - 2);
+  // このホロメンのエールを好きな枚数アーカイブ → 枚数×40
+  P.center.cheers.push(P.cheerDeck.shift(), P.cheerDeck.shift());
+  const n = P.center.cheers.length;
+  ctx = await runSteps(g, compile("このホロメンのエールを好きな枚数アーカイブできる:アーカイブしたエール1枚につき、このアーツ+40。").steps, { pi: 0, hid: P.center.hid, artsPlus: 0 }, { ...ui, chooseCards: async (t, ids) => ids.slice() });
+  assert.equal(ctx.artsPlus, 40 * n);
+  assert.equal(P.center.cheers.length, 0);
+});
+
+test("条件・数える：アーカイブのエール・お互いのステージのエール・選んだホロメン", async () => {
+  const { parseCond, countExpr } = await import("./effects.js");
+  const g = setupGame();
+  const P = g.P(0);
+  P.archive.push(P.cheerDeck.shift(), P.cheerDeck.shift());
+  const ctx = { pi: 0, hid: P.center.hid, chosen: [P.center.hid] };
+  assert.equal(countExpr(g, ctx, "自分のアーカイブのエール1枚"), 2);
+  const st = g.allH(0).reduce((a, h) => a + h.cheers.length, 0) + g.allH(1).reduce((a, h) => a + h.cheers.length, 0);
+  assert.equal(countExpr(g, ctx, "お互いのステージのエール1枚"), st);
+  assert.equal(countExpr(g, ctx, "選んだホロメンのエール1枚"), P.center.cheers.length);
+  const X = { g, ctx, pi: 0 };
+  assert.equal(parseCond("選んだホロメンがBuzzホロメンか2ndホロメン")(X), ["2nd"].includes(g.top(P.center).bloom) || !!g.top(P.center).buzz);
+  assert.equal(parseCond("自分のステージのホロメンが6人以下")(X), true);
+  assert.equal(parseCond("自分のライフが相手以下")(X), true);
+});

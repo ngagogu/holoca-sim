@@ -50,6 +50,7 @@ export class Game {
         oshi: null, deck: [], cheerDeck: [], life: [], holopower: [], hand: [], archive: [],
         center: null, collab: null, back: [],
         mull: 0, freeMull: false, turns: 0, oshiTurn: -1, spUsed: false, batonTurn: -1, limitedTurn: -1, lifeLost: 0, ready: false,
+        art: Object.assign({}, d.art || {}),   // デッキで選んだレアリティ（表示だけに使う）
       };
       if (d.oshi) p.oshi = this._newCard(d.oshi, pi);
       for (const [no, n] of Object.entries(d.main || {})) for (let i = 0; i < n; i++) p.deck.push(this._newCard(no, pi));
@@ -900,7 +901,7 @@ export class Game {
   }
   _down(h, opt = {}) {
     const pi = h.owner, p = this.P(pi), d = this.top(h);
-    this.log("down", p.name, d.name);
+    this.log("down", p.name, d.name, d.no);
     // ダウンした時に働く能力：場を離れる前に能力の文を取っておく
     const f0 = this.findH(h.hid);
     const sources = abilityTexts(this, h);
