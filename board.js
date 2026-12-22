@@ -116,23 +116,23 @@ export class BoardView {
     const p2Name = c.cpu ? t("cpu") : t("player2");
     this.el.innerHTML = `<div class="st-wrap${battle ? "" : " solo"}">
       <div class="st-hero">
-        <div class="st-hero-t">${battle ? "⚔️" : "🎲"} ${esc(battle ? t("battleTitle") : t("soloTitle"))}</div>
+        <h2 class="st-hero-t">${esc(battle ? t("battleTitle") : t("soloTitle"))}</h2>
         <div class="st-hero-s">${esc(t(battle ? "st_battleSub" : "st_soloSub"))}</div>
       </div>
-      <div class="st-sec"><div class="st-lbl">${esc(t("st_mode"))}</div>${seg("opp", !battle ? "solo" : c.cpu ? "cpu" : "human", [["cpu", `🤖 ${esc(t("vsCpu"))}`], ["human", `👥 ${esc(t("st_vsHumanS"))}`], ["solo", `🎲 ${esc(t("st_solo"))}`]])}</div>
+      <div class="st-sec"><div class="st-lbl">${esc(t("st_mode"))}</div>${seg("opp", !battle ? "solo" : c.cpu ? "cpu" : "human", [["cpu", esc(t("vsCpu"))], ["human", esc(t("st_vsHumanS"))], ["solo", esc(t("st_solo"))]])}</div>
       <div class="st-sec st-decks">
         ${deckCard(c.d0, "s0", battle ? t("player1") + (c.cpu ? `（${t("st_you")}）` : "") : t("pickDeck"), "p1")}
         ${battle ? `<div class="st-vs"><span>VS</span></div>${deckCard(c.d1, "s1", p2Name, "p2")}` : ""}
         <button id="sgoDeck" type="button" class="st-edit">${esc(t("goDeck"))}</button>
       </div>
-      ${battle ? `<div class="st-sec"><div class="st-lbl">${esc(t("firstPlayer"))}</div>${seg("first", c.first, [["random", `🎲 ${esc(t("random"))}`], ["0", esc(t("player1"))], ["1", esc(p2Name)]])}</div>` : ""}
-      <details class="st-sec st-more"><summary>⚙️ ${esc(t("st_more"))}</summary>
+      ${battle ? `<div class="st-sec"><div class="st-lbl">${esc(t("firstPlayer"))}</div>${seg("first", c.first, [["random", esc(t("random"))], ["0", esc(t("player1"))], ["1", esc(p2Name)]])}</div>` : ""}
+      <details class="st-sec st-more"><summary>${esc(t("st_more"))}</summary>
         ${battle ? `<label class="chk"><input id="shide" type="checkbox"${c.hide ? " checked" : ""}>${esc(t("hideHand"))}</label>` : ""}
         <label class="chk"><input id="sstrict" type="checkbox"${c.strict ? " checked" : ""}>${esc(t("strict"))}</label>
         <label class="chk"><input id="sundo" type="checkbox"${c.undo ? " checked" : ""}>${esc(t("undoUse"))}</label>
         <p class="muted small">${esc(t(c.fx && this.app.edition === "ja" ? "fxNote" : "effectNote"))}</p>
       </details>
-      <div class="st-go"><button id="sstart" type="button">▶ ${esc(t(battle ? "st_startBattle" : "st_startSolo"))}</button></div>
+      <div class="st-go"><button id="sstart" type="button">${esc(t(battle ? "st_startBattle" : "st_startSolo"))}</button></div>
     </div>`;
     const q = s => this.el.querySelector(s);
     q("#s0").addEventListener("change", e => { c.d0 = e.target.value; this.renderSetup(); });
@@ -237,7 +237,7 @@ export class BoardView {
           ${this.sideHTML(bottom, false)}
         </div>
         <aside class="side${this.showLog ? " show" : ""}">
-          <div id="bdetail" class="bdetail">${this.detailNo ? this.detailHTML(this.detailNo) : `<p class="muted small">${esc(t("effectNote"))}</p>`}</div>
+          <div id="bdetail" class="bdetail">${this.detailNo ? this.detailHTML(this.detailNo) : `<p class="muted small">${esc(t(this.fxOn() ? "fxNote" : "effectNote"))}</p>`}</div>
           <h4>${esc(t("log"))}</h4>
           <div class="log" id="blog">${s.log.slice(-200).map(e => `<div class="${e.k === "turn" ? "lt" : e.k.startsWith("m") ? "lm" : ""}">${esc(this.fmtLog(e))}</div>`).join("")}</div>
         </aside>

@@ -42,7 +42,7 @@ export class ProbView {
     const tg = this.targets(d);
     const turnOpts = sel => Array.from({ length: this.turns + 1 }, (_, i) => `<option value="${i}"${i === sel ? " selected" : ""}>${esc(t("turnN", i))}</option>`).join("");
     const issues = validateDeck(db, d);
-    this.el.innerHTML = `
+    this.el.innerHTML = `<h2 class="pg-title">${esc(t("tab_prob"))}</h2>
       <div class="row wrap">
         <label>${esc(t("probDeck"))} <select id="psrc"><option value="current"${this.src === "current" ? " selected" : ""}>${esc(d === this.app.deck ? (this.app.deck.name || t("deck")) : t("deck"))}</option>${saved.map(x => `<option value="${esc(x.id)}"${this.src === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
         <label>${esc(t("trials"))} <select id="ptr">${[5000, 20000, 100000].map(n => `<option${n === this.trials ? " selected" : ""}>${n}</option>`).join("")}</select></label>

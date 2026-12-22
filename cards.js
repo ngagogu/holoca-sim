@@ -24,7 +24,7 @@ export class CardsView extends DeckView {
     const prods = [...db.products].filter(p => p.count).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     this.el.innerHTML = `
     <div class="pane search cardlist">
-      <div class="cl-head"><b>📖 ${esc(t("tab_cards"))}</b><span class="muted small">${esc(t("cl_sub"))}</span></div>
+      <div class="cl-head"><h2 class="pg-title">${esc(t("tab_cards"))}</h2><span class="muted small">${esc(t("cl_sub"))}</span></div>
       <div class="segs" id="dsegs"></div>
       <div class="filters">
         <input id="dq" type="search" placeholder="${esc(t("search"))}" value="${esc(this.f.q)}">

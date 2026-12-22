@@ -3,7 +3,7 @@
 //   （通信できるときは新しいものを取りに行き、保存分も更新する）
 // ・カード画像は公式サイトのものを、表示したとき・「この弾の画像を保存」を押したときに端末にだけ保存する
 //   （GitHub などには上げない。古いものから消して、最大枚数を超えないようにする）
-const VER = "v2";
+const VER = "v3";
 const SHELL = "holoca-shell-" + VER;
 const DATA = "holoca-data";
 const IMG = "holoca-img";
@@ -11,7 +11,7 @@ const IMG_MAX = 1500;
 const SHELL_FILES = [
   "./", "index.html", "style.css", "pack_rates.json", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "app.js", "i18n.js", "data.js", "deck.js", "engine.js", "effects.js", "ai.js", "probcore.js", "packcore.js",
-  "prob.js", "pack.js", "board.js", "proxy.js", "bugreport.js", "offline.js", "home.js", "cards.js",
+  "prob.js", "pack.js", "board.js", "proxy.js", "bugreport.js", "offline.js", "home.js", "cards.js", "dela-display.woff2",
 ];
 const IMG_HOSTS = ["hololive-official-cardgame.com", "en.hololive-official-cardgame.com"];
 

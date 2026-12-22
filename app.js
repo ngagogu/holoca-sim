@@ -70,8 +70,9 @@ export const App = {
 function applyTexts() {
   document.documentElement.lang = lang();
   $("appTitle").textContent = t("appTitle");
-  const icons = Object.fromEntries([["home", "🏠"], ...MENU.map(([k, ic]) => [k, ic])]);
-  for (const k of ["home", "play", "deck", "cards", "pack", "prob"]) $("tab_" + k).innerHTML = `<span class="ti">${icons[k]}</span><span class="tl">${esc(t("tab_" + k))}</span><span class="ts">${esc(t("tabS_" + k))}</span>`;
+  // タブ：文字だけ。各項目にエールの色を1色ずつ（選ぶと、その色の下線）
+  const cols = Object.fromEntries([["home", "ink"], ...MENU.map(([k, c]) => [k, c])]);
+  for (const k of ["home", "play", "deck", "cards", "pack", "prob"]) { const b = $("tab_" + k); b.dataset.c = cols[k]; b.innerHTML = `<span class="tl">${esc(t("tab_" + k))}</span><span class="ts">${esc(t("tabS_" + k))}</span>`; }
   $("edLbl").textContent = t("edition") + " ";
   $("edition").options[0].textContent = t("edJa");
   $("edition").options[1].textContent = t("edEn");

@@ -951,3 +951,150 @@ div.hm-deck { display: flex; align-items: center; gap: 12px; padding: 12px; bord
 .tile.cl:hover { transform: translateY(-2px); }
 .tile.cl { color: var(--fg); font: inherit; text-align: left; }
 @media (min-width: 700px) { .hm-grid { grid-template-columns: 1fr 1fr; } }
+
+/* =====================================================================
+   デザイン C「エール6色のポスター」
+   白い紙に大きな文字。色はエールの6色だけ。角丸・影・グラデーションは使わない。
+   見出しの書体：Dela Gothic One（見出しに使う文字だけを入れた dela-display.woff2。SIL OFL）
+   ===================================================================== */
+@font-face { font-family: "HolocaDisplay"; src: url("dela-display.woff2") format("woff2"); font-display: swap; }
+:root {
+  --bg: #ffffff; --fg: #15172a; --muted: #6a7084; --line: #d9dce5; --pane: #ffffff; --soft: #f3f4f8;
+  --accent: #15172a; --accent-fg: #ffffff; --accent2: #e8413a; --radius: 2px;
+  --c-white: #c9ced8; --c-green: #2db56b; --c-red: #e8413a; --c-blue: #2f7cf6; --c-purple: #8e5be8; --c-yellow: #f5c21b;
+  --display: "HolocaDisplay", "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15172a; --fg: #f2f3f7; --muted: #a3a8bd; --line: #30344f; --pane: #1b1e34; --soft: #22263f; --accent: #f2f3f7; --accent-fg: #15172a; }
+}
+.cc-white { background: var(--c-white); } .cc-green { background: var(--c-green); } .cc-red { background: var(--c-red); }
+.cc-blue { background: var(--c-blue); } .cc-purple { background: var(--c-purple); } .cc-yellow { background: var(--c-yellow); }
+
+/* エール6色の帯：PCは左端、スマホは上端 */
+body::before { content: ""; position: fixed; z-index: 60; pointer-events: none; left: 0; top: 0; bottom: 0; width: 10px;
+  background: linear-gradient(var(--c-white) 0 16.66%, var(--c-green) 0 33.33%, var(--c-red) 0 50%, var(--c-blue) 0 66.66%, var(--c-purple) 0 83.33%, var(--c-yellow) 0); }
+body { padding-left: 10px; }
+@media (max-width: 699px) {
+  body { padding-left: 0; }
+  body::before { bottom: auto; right: 0; width: auto; height: 5px;
+    background: linear-gradient(90deg, var(--c-white) 0 16.66%, var(--c-green) 0 33.33%, var(--c-red) 0 50%, var(--c-blue) 0 66.66%, var(--c-purple) 0 83.33%, var(--c-yellow) 0); }
+  header.top { padding-top: max(12px, env(safe-area-inset-top)); }
+}
+
+/* 基本の部品 */
+button { color: var(--accent-fg); border-radius: var(--radius); font-weight: 700; }
+button.small { border-radius: var(--radius); }
+select, input:not([type]), input[type=search], input[type=text], input[type=number], textarea { border-radius: var(--radius); border-color: #c3c7d3; }
+a { color: var(--fg); }
+.setup-box, .pane, .side { border-radius: var(--radius); }
+
+/* ヘッダーとタブ */
+header.top { background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: none; }
+header.top h1 { font-family: var(--display); font-weight: 400; font-size: 17px; letter-spacing: .01em; }
+.tabs button { background: transparent; color: var(--muted); border-radius: 0; padding: 6px 2px; margin: 0 8px; border-bottom: 3px solid transparent; font-weight: 700; }
+.tabs button.on { background: transparent; color: var(--fg); }
+.tabs button.on[data-c="ink"] { border-color: var(--fg); }
+.tabs button.on[data-c="red"] { border-color: var(--c-red); } .tabs button.on[data-c="blue"] { border-color: var(--c-blue); }
+.tabs button.on[data-c="green"] { border-color: var(--c-green); } .tabs button.on[data-c="yellow"] { border-color: var(--c-yellow); }
+.tabs button.on[data-c="purple"] { border-color: var(--c-purple); }
+.tabs .ti { display: none; }
+@media (max-width: 699px) {
+  .tabs { background: var(--bg); border-top: 2px solid var(--fg); box-shadow: none; padding: 0 2px calc(4px + env(safe-area-inset-bottom)); }
+  .tabs button { display: block; margin: 0; padding: 12px 0 9px; min-height: 46px; font-size: 11.5px; border-radius: 0; border-bottom: 0; border-top: 3px solid transparent; letter-spacing: 0; }
+  .tabs button.on { background: transparent; color: var(--fg); font-weight: 800; }
+  .tabs button.on[data-c] { border-bottom: 0; }
+  .tabs button.on[data-c="ink"] { border-top-color: var(--fg); } .tabs button.on[data-c="red"] { border-top-color: var(--c-red); }
+  .tabs button.on[data-c="blue"] { border-top-color: var(--c-blue); } .tabs button.on[data-c="green"] { border-top-color: var(--c-green); }
+  .tabs button.on[data-c="yellow"] { border-top-color: var(--c-yellow); } .tabs button.on[data-c="purple"] { border-top-color: var(--c-purple); }
+}
+/* ホームでは大きな題字があるので、ヘッダーの題字は出さない */
+body[data-tab="home"] #appTitle { visibility: hidden; }
+
+/* 各画面の見出し */
+.pg-title { font-family: var(--display); font-weight: 400; font-size: 40px; line-height: 1.05; margin: 6px 0 6px; letter-spacing: -.01em; }
+
+/* ===== ホーム ===== */
+.hm-wrap { max-width: 1040px; margin: 0; padding: 18px 10px 30px; display: block; }
+.hm-title { font-family: var(--display); font-weight: 400; font-size: min(10.5vw, 104px); line-height: .98; letter-spacing: -.015em; margin: 18px 0 14px; white-space: normal; }
+.hm-lead { font-size: 14px; color: var(--muted); max-width: 34em; line-height: 1.75; margin: 0; }
+.hm-list { list-style: none; padding: 0; margin: 34px 0 0; border-top: 2px solid var(--fg); }
+.hm-row { display: grid; grid-template-columns: 1fr minmax(0, 360px); gap: 18px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.hm-link { display: flex; align-items: center; gap: 18px; background: none; color: var(--fg); padding: 0; border-radius: 0; text-align: left; font-weight: 400; }
+.hm-link:hover .hm-lbl { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 8px; }
+.hm-dot { flex: 0 0 16px; width: 16px; height: 16px; border-radius: 50%; display: block; }
+.hm-lbl { font-family: var(--display); font-size: 40px; line-height: 1.1; }
+.hm-row.main .hm-lbl { font-size: 60px; }
+.hm-desc { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.hm-cur { color: var(--fg); }
+.hm-cur b { font-weight: 800; }
+.hm-cta { margin-top: 4px; background: var(--c-red); color: #fff; padding: 10px 18px; font-size: 14px; border-radius: 0; }
+.hm-cta.ghost { background: transparent; color: var(--fg); border: 2px solid var(--fg); }
+@media (max-width: 699px) {
+  .hm-wrap { padding: 14px 4px 20px; }
+  .hm-title { font-size: 12.4vw; margin: 10px 0 10px; letter-spacing: -.03em; }
+  .hm-lead { font-size: 13px; }
+  .hm-list { margin-top: 22px; }
+  .hm-row { grid-template-columns: 1fr; gap: 6px; padding: 13px 0; }
+  .hm-link { gap: 12px; }
+  .hm-dot { flex-basis: 12px; width: 12px; height: 12px; }
+  .hm-lbl { font-size: 28px; } .hm-row.main .hm-lbl { font-size: 40px; }
+  .hm-desc { padding-left: 24px; font-size: 12px; }
+}
+
+/* ===== 対戦・一人回しの開始画面 ===== */
+.st-wrap { max-width: 860px; margin: 0; gap: 0; padding: 8px 0 8px; }
+.st-hero { background: none; color: var(--fg); box-shadow: none; border-radius: 0; padding: 8px 0 14px; overflow: visible; }
+.st-hero::before, .st-hero::after { display: none; }
+.st-hero-t { font-family: var(--display); font-weight: 400; font-size: 48px; line-height: 1.05; margin: 0; letter-spacing: -.01em; }
+.st-hero-s { color: var(--muted); font-size: 13px; margin-top: 6px; opacity: 1; }
+.st-sec { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0; }
+.st-sec:first-of-type { border-top: 2px solid var(--fg); }
+.st-lbl { color: var(--fg); font-size: 13px; font-weight: 800; }
+.st-seg { background: transparent; border: 2px solid var(--fg); border-radius: 0; padding: 0; gap: 0; }
+.st-seg button { border-radius: 0; color: var(--fg); min-height: 44px; }
+.st-seg button + button { border-left: 1px solid var(--fg); }
+.st-seg button.on { background: var(--fg); color: var(--bg); box-shadow: none; }
+.st-deck { border: 0; border-radius: 0; background: var(--soft); border-left: 6px solid var(--c-blue); }
+.st-deck.p1 { border-color: var(--c-blue); } .st-deck.p2 { border-color: var(--c-red); }
+.st-oshi { border-radius: 3px; box-shadow: none; }
+.st-who { border-radius: 0; background: var(--c-blue); }
+.st-deck.p2 .st-who { background: var(--c-red); }
+.st-sel { border-radius: 0; }
+.st-chip { border-radius: 0; }
+.st-vs span { background: var(--fg); color: var(--bg); border-radius: 0; font-family: var(--display); font-weight: 400; letter-spacing: .04em; }
+.st-edit { border-radius: 0; color: var(--fg); border: 2px solid var(--fg); background: transparent; }
+.st-more summary { font-weight: 800; }
+.st-go { padding-top: 6px; }
+.st-go button { background: var(--c-red); color: #fff; border-radius: 0; box-shadow: none; letter-spacing: .02em; font-size: 18px; }
+.st-go button:active { transform: none; filter: brightness(.95); }
+@media (max-width: 699px) { .st-hero-t { font-size: 40px; } }
+
+/* ===== デッキ作製・カードリスト ===== */
+.ptabs { background: transparent; border: 2px solid var(--fg); border-radius: 0; padding: 0; gap: 0; }
+.ptabs button { border-radius: 0; color: var(--fg); }
+.ptabs button + button { border-left: 1px solid var(--fg); }
+.ptabs button.on { background: var(--fg); color: var(--bg); box-shadow: none; }
+.ptabs .cnt { background: var(--c-red); border-radius: 0; }
+.slist2 .sops .sEdit { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.slist2 .sops .sEdit.on { background: transparent; color: var(--fg); }
+.slist2 .sops button, .slist2 li.sv, .slist2 .sOpen { border-radius: 0; }
+.msum { border-radius: 0; background: var(--fg); color: var(--bg); }
+.msum button { background: var(--bg); color: var(--fg); border-radius: 0; }
+.msum .msave { background: var(--c-yellow) !important; color: #15172a !important; }
+.cardlist .cl-head { flex-direction: column; align-items: flex-start; gap: 2px; }
+.seg { border-radius: 0 !important; }
+.seg.on { background: var(--fg) !important; color: var(--bg) !important; }
+.colb { border-radius: 0 !important; }
+.colb.all.on { background: var(--fg) !important; color: var(--bg) !important; }
+.dstart .dsbtns button, .dsbtns button { border-radius: 0; }
+
+/* ===== 盤面 ===== */
+.banner { border-radius: 0; background: var(--bg); border: 0; border-top: 3px solid var(--c-red); }
+.dockbar button { border-radius: 0; }
+.hdr-r button.small { background: transparent; color: var(--fg); border: 1.5px solid var(--fg); border-radius: 0; }
+.hdr-r select { border-color: var(--fg); }
+.guide { background: var(--soft) !important; border-radius: 0 !important; }
+.pane.cardlist { border: 0; background: none; padding: 0; box-shadow: none; }
+.deckwrap .pane.search .pg-title { font-size: 34px; margin-top: 0; }
+@media (max-width: 699px) { .pg-title { font-size: 34px; } .deckwrap .pane.search .pg-title { font-size: 28px; } }
+.view > .pg-title { margin-top: 10px; }

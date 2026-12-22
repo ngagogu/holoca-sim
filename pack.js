@@ -35,7 +35,7 @@ export class PackView {
     const pools = buildPools(db.prints, this.set);
     const rates = this.myRates();
     const rares = Object.keys(pools).sort((a, b) => rareRank(a) - rareRank(b));
-    this.el.innerHTML = `
+    this.el.innerHTML = `<h2 class="pg-title">${esc(t("tab_pack"))}</h2>
       <div class="row wrap">
         <label>${esc(t("packSet"))} <select id="pset">${bs.map(b => `<option value="${esc(b.code)}"${b.code === this.set ? " selected" : ""}>${esc(prodLabel(b))}</option>`).join("")}</select></label>
         <button id="p1">${esc(t("open1"))}</button>

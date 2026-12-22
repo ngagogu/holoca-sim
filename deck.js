@@ -318,6 +318,7 @@ export class DeckView {
     this.el.innerHTML = `
     <div class="deckwrap">
       <div class="pane search">
+        <h2 class="pg-title">${esc(t("tab_deck"))}</h2>
         <div id="dguide"></div>
         <div class="segs" id="dsegs"></div>
         <div class="filters">
@@ -570,12 +571,12 @@ export class DeckView {
     const status = !cur ? (nm || d.oshi ? `<span class="ngc">● ${esc(t("notSavedYet"))}</span>` : `<span class="muted">${esc(t("newDeckHint"))}</span>`)
       : dirty ? `<span class="ngc">● ${esc(t("changedUnsaved"))}</span>` : `<span class="okc">✓ ${esc(t("savedMark"))}</span>`;
     const ms = this.el.querySelector("#msum");
-    if (ms) ms.innerHTML = `<span class="ms-o">${esc(t("oshiSlot"))}${d.oshi ? "✓" : "・"}</span><b class="${nm === 50 ? "" : "warnc"}">${nm}/50</b><span class="ms-c${nc === 20 ? "" : " warnc"}">${esc(t("cheer"))}${nc}</span><span class="sp"></span>${dirty && (nm || d.oshi) ? `<small>${esc(t("unsaved"))}</small>` : ""}<button class="small msave" data-act="save">💾 ${esc(t("saveDeck"))}</button><button class="small" data-act="open" title="${esc(t("showDeck"))}">📋 ${esc(t("deckS"))}</button><button class="small" data-act="saved" title="${esc(t("savedDecks"))}">📚 ${esc(t("savedListS"))}</button>`;
+    if (ms) ms.innerHTML = `<span class="ms-o">${esc(t("oshiSlot"))}${d.oshi ? "✓" : "・"}</span><b class="${nm === 50 ? "" : "warnc"}">${nm}/50</b><span class="ms-c${nc === 20 ? "" : " warnc"}">${esc(t("cheer"))}${nc}</span><span class="sp"></span>${dirty && (nm || d.oshi) ? `<small>${esc(t("unsaved"))}</small>` : ""}<button class="small msave" data-act="save">${esc(t("saveDeck"))}</button><button class="small" data-act="open" title="${esc(t("showDeck"))}">${esc(t("deckS"))}</button><button class="small" data-act="saved" title="${esc(t("savedDecks"))}">${esc(t("savedListS"))}</button>`;
     pane.innerHTML = `
       <button class="small msum-close" id="pclose">✕ ${esc(t("close"))}</button>
       <div class="ptabs" role="tablist">
-        <button type="button" role="tab" data-pt="edit" class="${this.paneTab !== "saved" ? "on" : ""}" aria-selected="${this.paneTab !== "saved"}">✏️ ${esc(t("editingDeck"))}${dirty && (nm || d.oshi) ? '<i class="ptdot">●</i>' : ""}</button>
-        <button type="button" role="tab" data-pt="saved" class="${this.paneTab === "saved" ? "on" : ""}" aria-selected="${this.paneTab === "saved"}">📚 ${esc(t("savedDecks"))} <span class="cnt">${saved.length}</span></button>
+        <button type="button" role="tab" data-pt="edit" class="${this.paneTab !== "saved" ? "on" : ""}" aria-selected="${this.paneTab !== "saved"}">${esc(t("editingDeck"))}${dirty && (nm || d.oshi) ? '<i class="ptdot">●</i>' : ""}</button>
+        <button type="button" role="tab" data-pt="saved" class="${this.paneTab === "saved" ? "on" : ""}" aria-selected="${this.paneTab === "saved"}">${esc(t("savedDecks"))} <span class="cnt">${saved.length}</span></button>
       </div>
       <div class="saved ptab"${this.paneTab === "saved" ? "" : " hidden"}>
         ${cur ? `<div class="small muted sumcur">${esc(t("editing"))}：${esc(cur.name || t("noName"))}</div>` : ""}
