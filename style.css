@@ -796,3 +796,9 @@ dialog form { position: sticky; bottom: calc(-12px - env(safe-area-inset-bottom)
 .rarec.on { border-color: #f2c230; }
 .rarec .rcur { font-size: 11px; color: #f2c230; }
 .rarebar { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* 決定ボタンのある画面：下の「閉じる」を隠し、決定ボタンを画面の下に固定（スマホで重ならないように） */
+dialog.hasbar > form { display: none; }
+dialog.hasbar .fxbar, dialog.hasbar .rarebar { position: sticky; bottom: calc(-12px - env(safe-area-inset-bottom)); z-index: 4; margin: 8px -12px calc(-12px - env(safe-area-inset-bottom)); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--pane); border-top: 1px solid var(--line); }
+dialog.hasbar .fxbar #fxok { min-width: 120px; min-height: 44px; font-size: 16px; }
+@media (min-width: 700px) { dialog.hasbar .fxbar, dialog.hasbar .rarebar { bottom: -14px; margin: 8px -14px -14px; padding: 10px 14px; } }

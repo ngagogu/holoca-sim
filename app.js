@@ -22,10 +22,13 @@ export const App = {
   showCard(no) {
     if (!this.db) return;
     $("modalBody").innerHTML = cardDetailHTML(this.db, no);
+    $("modal").classList.remove("hasbar");
     $("modal").showModal();
   },
   modal(html, onReady) {
     $("modalBody").innerHTML = html;
+    // 決定ボタンが下にある画面（カードの選択・確認・レアリティ）は、下の「閉じる」を出さない（スマホで重なるため。✕で閉じられる）
+    $("modal").classList.toggle("hasbar", !!$("modalBody").querySelector(".fxbar, .fxask, .rarebar"));
     $("modal").showModal();
     if (onReady) onReady($("modalBody"));
   },
