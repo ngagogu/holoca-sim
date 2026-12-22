@@ -1125,3 +1125,8 @@ body[data-tab="home"] #appTitle { visibility: hidden; }
 .dstart { background: var(--soft) !important; border: 0 !important; border-left: 6px solid var(--c-blue) !important; border-radius: 0 !important; }
 .dstart .dsbtns button { border-radius: 0 !important; border: 1.5px solid var(--fg) !important; }
 .usebar { border-radius: 0 !important; background: var(--soft) !important; }
+
+/* エール6色の帯はホームだけ。対戦・デッキ作製などの画面では出さない */
+body:not([data-tab="home"])::before { display: none; }
+body:not([data-tab="home"]) { padding-left: 0; }
+@media (max-width: 699px) { body:not([data-tab="home"]) header.top { padding-top: max(8px, env(safe-area-inset-top)); } }
