@@ -802,3 +802,12 @@ dialog.hasbar > form { display: none; }
 dialog.hasbar .fxbar, dialog.hasbar .rarebar { position: sticky; bottom: calc(-12px - env(safe-area-inset-bottom)); z-index: 4; margin: 8px -12px calc(-12px - env(safe-area-inset-bottom)); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--pane); border-top: 1px solid var(--line); }
 dialog.hasbar .fxbar #fxok { min-width: 120px; min-height: 44px; font-size: 16px; }
 @media (min-width: 700px) { dialog.hasbar .fxbar, dialog.hasbar .rarebar { bottom: -14px; margin: 8px -14px -14px; padding: 10px 14px; } }
+
+/* 保存したデッキ：名前・複製・削除をそれぞれ独立したボタンに（つながって見えないように） */
+.slist2 .sops { gap: 4px; padding: 6px 5px 6px 6px; align-items: center; }
+.slist2 .sops button { width: 40px; min-height: 48px; padding: 4px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); }
+.slist2 .sops button:last-child { border-radius: 8px; }
+.slist2 .sops .sRen:hover, .slist2 .sops .sCopy:hover { background: rgba(80,140,255,.10); }
+.slist2 .sops .sDel { border-color: rgba(224,54,60,.45); }
+.slist2 .sops .sDel small { color: #d23c41; }
+@media (max-width: 380px) { .slist2 .sops { gap: 3px; padding: 5px 4px; } .slist2 .sops button { width: 40px; } }
