@@ -356,7 +356,12 @@ export class Game {
           this.log("turn", s.turn, this.P(s.first).name);
           break;
         case "resetActive":
-          if (!this.isFirstTurnOf(pi)) for (const h of this.allH(pi)) { if (s.mods.some(m => m.noUnrest && m.hid === h.hid && m.until >= s.turn)) continue; h.rest = false; }
+          if (!this.isFirstTurnOf(pi)) for (const h of this.allH(pi)) {
+            if (s.mods.some(m => m.noUnrest && m.hid === h.hid && m.until >= s.turn)) continue;
+            // セシリア：自分の〈X〉全員は、リセットステップでアクティブにならない
+            if (h.rest && this.stageRe(pi, /^自分の〈([^〉]+)〉全員は、リセットステップでアクティブにならない/, m => this.hasName(this.top(h), m[1]))) continue;
+            h.rest = false;
+          }
           s.step = "resetCenter"; break;
         case "resetCenter":
           this._needCenter(pi); s.step = "resetCollab"; break;
@@ -432,7 +437,7 @@ export class Game {
   // ------------------------------------------------------------ 推しステージスキル（条件を満たすと自動で働く）
   stageSkill(pi) {
     const d = this.def(this.P(pi).oshi);
-    return (d && (d.skills || []).find(s => s.kind === "stage")) || null;
+    return (d && (d.skills || []).find(s => s.kind === "stage" || /ステージスキル|Stage Skill/i.test(s.label || ""))) || null;
   }
   hasName(d, n) { return !!d && (d.name === n || (d.extra || "").includes("〈" + n + "〉")); }
   /** 起きたこと（trigger）に合う推しステージスキルを処理する。対応していない文は何もしない */
@@ -457,6 +462,9 @@ export class Game {
           done(what);
         }
       }
+      if ((m = txt.match(/^自分のターンが終了する時、自分のセンターホロメンが〈([^〉]+)〉で、自分のコラボホロメンがいるなら、手札が(\d+)枚になるまで、自分のデッキを引く/))) {
+        if (p.center && p.collab && this.hasName(this.top(p.center), m[1]) && p.hand.length < +m[2]) { const n = Math.min(+m[2] - p.hand.length, p.deck.length); if (n) { this._draw(pi, n); done(`draw${n}`); } }
+      }
       if ((m = txt.match(/^自分のターンが終了する時、自分のライフの上から(\d+)枚をエールデッキの下に戻す。(?:自分のライフが(\d+)以下で、自分のコラボが〈([^〉]+)〉なら、戻さない。)?/))) {
         const keep = m[2] && p.life.length <= +m[2] && p.collab && this.hasName(this.top(p.collab), m[3]);
         if (!keep) { let k = 0; for (; k < +m[1] && p.life.length; k++) p.cheerDeck.push(p.life.shift()); if (k) { p.lifeLost = (p.lifeLost || 0) + k; done(`life-${k}`); } }
@@ -471,6 +479,9 @@ export class Game {
         let k = 0; for (; k < +m[2] && p.cheerDeck.length; k++) p.collab.cheers.push(p.cheerDeck.shift());
         if (k) done(`cheer+${k}`);
       }
+    }
+    if (trigger === "toDeck" && (m = txt.match(/^自分のターンで、自分の〈([^〉]+)〉が自分の能力でステージからデッキに戻った時、自分のデッキを(\d+)枚引く/))) {
+      if (this.s.active === pi && ctx.def && this.hasName(ctx.def, m[1])) { this._draw(pi, +m[2]); done(`draw${m[2]}`); }
     }
     if (trigger === "attach" && (m = txt.match(/^自分の(#\S+?)を持つツールを、〈([^〉]+)〉に付けた時、自分のデッキを(\d+)枚引く/))) {
       const sd = ctx.card && this.def(ctx.card);
@@ -503,6 +514,13 @@ export class Game {
       const col = { 白: "white", 緑: "green", 赤: "red", 青: "blue", 紫: "purple", 黄: "yellow", "◇": "any" }[m[2]];
       for (let k = 0; k < +m[3]; k++) { const i = cost.indexOf(col); if (i >= 0) cost.splice(i, 1); }
     }
+    // 一伊那尓栖：相手のステージのホロメン全員が相手の推しと異なる色なら、〈一伊那尓栖〉のアーツはエールを必要としない
+    if (this.stageRe(pi, /^相手のステージのホロメン全員が、相手の推しホロメンと異なる色を持つなら、自分の〈([^〉]+)〉全員のアーツは、エールを必要とせずに使える/, m => {
+      if (!this.hasName(this.top(h), m[1])) return false;
+      const o = this.opp(pi); if (o === null) return false;
+      const oc = (this.def(this.P(o).oshi) || {}).color || [], hs = this.allH(o);
+      return hs.length > 0 && hs.every(x => !(this.top(x).color || []).some(c => oc.includes(c)));
+    })) return [];
     // このターンの間「アーツに必要な無色-N」「エールを必要とせずに使える」
     if (this.s.mods.some(x => x.costFree && x.hid === h.hid && x.turn === this.s.turn)) return [];
     const down = this.s.mods.filter(x => x.costDown && x.kind === "arts" && x.hid === h.hid && x.turn === this.s.turn).reduce((n, x) => n + x.costDown, 0);
@@ -552,6 +570,9 @@ export class Game {
   stageArts(pi, h) {
     const sk = this.stageSkill(pi); if (!sk) return 0;
     const txt = String(sk.text || "").normalize("NFKC");
+    // AZKi：自分のホロパワー1枚につき、センターの〈AZKi〉のアーツ+20
+    const az = txt.match(/^自分のホロパワー1枚につき、自分のセンターホロメンの〈([^〉]+)〉のアーツ\+(\d+)/);
+    if (az) return this.P(pi).center === h && this.hasName(this.top(h), az[1]) ? this.P(pi).holopower.length * +az[2] : 0;
     const m = txt.match(/^自分のステージの〈([^〉]+)〉全員のアーツ\+(\d+)。(?:自分のアーカイブに(#\S+?)を持つサポートが(\d+)枚以上あるなら、かわりに、自分のステージの〈[^〉]+〉全員のアーツ\+(\d+)。)?/);
     if (!m || !this.hasName(this.top(h), m[1])) return 0;
     if (m[3] && this.P(pi).archive.filter(id => { const d = this.def(id); return d.type === "support" && (d.tags || []).includes(m[3]); }).length >= +m[4]) return +m[5];
@@ -641,22 +662,29 @@ export class Game {
     return this.ok();
   }
   /** エール（id の配列）で cost（色の配列、any=◇）を払えるか */
-  payable(cheerIds, cost) {
-    const have = {}; let total = 0;
-    for (const id of cheerIds) { const c = this.cheerColor(id); have[c] = (have[c] || 0) + 1; total++; }
-    let anyNeed = 0;
-    for (const c of cost) {
-      if (c === "any") { anyNeed++; continue; }
-      if (!have[c]) return false;
-      have[c]--; total--;
+  /** エールが何色として扱えるか（FUWAMOCO：〈フワワ〉〈モココ〉に付いている赤エールは青エールとしても扱う） */
+  cheerColorsOf(id) {
+    const c = this.cheerColor(id);
+    const L = this.locate(id);
+    if (L && L.h && L.zone === "cheer") {
+      let extra = null;
+      this.stageRe(L.pi, /^自分の\[?((?:〈[^〉]+〉と?)+)\]?に付いている(白|緑|赤|青|紫|黄)エールすべては、(白|緑|赤|青|紫|黄)エールとしても扱う/, m => {
+        const names = [...m[1].matchAll(/〈([^〉]+)〉/g)].map(x => x[1]), CJ = { 白: "white", 緑: "green", 赤: "red", 青: "blue", 紫: "purple", 黄: "yellow" };
+        if (c === CJ[m[2]] && names.some(n => this.hasName(this.top(L.h), n))) extra = CJ[m[3]];
+        return true;
+      });
+      if (extra) return [c, extra];
     }
-    return total >= anyNeed;
+    return [c];
   }
-  /** 支払いに使うエールを自動で選ぶ（色指定を先に、◇は残りから） */
+  payable(cheerIds, cost) { return !!this.autoPay(cheerIds, cost); }
+  /** 支払いに使うエールを自動で選ぶ（色指定を先に、◇は残りから。2色として扱えるエールは後回し） */
   autoPay(cheerIds, cost) {
     const pool = [...cheerIds], out = [];
+    const cols = new Map(pool.map(id => [id, this.cheerColorsOf(id)]));
     for (const c of cost.filter(x => x !== "any")) {
-      const i = pool.findIndex(id => this.cheerColor(id) === c);
+      let i = pool.findIndex(id => cols.get(id).length === 1 && cols.get(id)[0] === c);
+      if (i < 0) i = pool.findIndex(id => cols.get(id).includes(c));
       if (i < 0) return null; out.push(pool.splice(i, 1)[0]);
     }
     for (let k = 0; k < cost.filter(x => x === "any").length; k++) { if (!pool.length) return null; out.push(pool.pop()); }
@@ -883,6 +911,13 @@ export class Game {
     if (f.h.artsNamesTurn !== t) { f.h.artsNamesTurn = t; f.h.artsNames = []; }
     f.h.artsNames.push(a.name);
     f.h.arts = t;
+    // 角巻わため：〈角巻わため〉がアーツを使った時、デッキの上からホロパワーへ
+    this.stageRe(f.pi, /^自分の〈([^〉]+)〉がアーツを使った時、自分のデッキの上から(\d+)枚をホロパワーにする/, m => {
+      if (!this.hasName(this.top(f.h), m[1])) return false;
+      let k = 0; for (; k < +m[2] && P.deck.length; k++) P.holopower.unshift(P.deck.shift());
+      if (k) this.log("stage", P.name, this.stageSkill(f.pi).name, `holopower+${k}`);
+      return true;
+    });
     // 獅白ぼたん：このターンの〈獅白ぼたん〉のアーツの回数
     this.stageRe(f.pi, /^自分の〈([^〉]+)〉がこのターンに(\d+)回目のアーツを使った時、自分のデッキを(\d+)枚引く/, m => {
       if (!this.hasName(this.top(f.h), m[1])) return false;
@@ -1009,6 +1044,20 @@ export class Game {
   }
   /** 残りHPを N にする */
   mSetHP(hid, n) { return this._m(() => { const f = this.findH(hid); if (!f) return this.err("e_target"); f.h.dmg = Math.max(0, this.hpOf(f.h) - n); this.log("mDamage", this.P(f.pi).name, this.top(f.h).name, 0); }); }
+  /** ホロメンをステージからデッキ（上か下）に戻す。重なっているカードもデッキへ、エールとサポートはアーカイブへ */
+  mReturnHToDeck(hid, where = "bottom", byEffect = true) {
+    return this._m(() => {
+      const f = this.findH(hid); if (!f) return this.err("e_target");
+      const p = this.P(f.pi), d = this.top(f.h), cards = f.h.cards.slice();
+      for (const id of [...f.h.cheers, ...f.h.support]) p.archive.push(id);
+      f.h.cheers = []; f.h.support = [];
+      f.h.cards = [];
+      this._removeHFromStage(f.h, "archive");
+      if (where === "top") p.deck.unshift(...cards.reverse()); else p.deck.push(...cards);
+      this.log("toDeck", p.name, d.name, d.no);
+      if (byEffect) this._stage("toDeck", f.pi, { def: d });
+    });
+  }
   /** 効果によるBloom（ターンの制限は見ないが、名前とBloomレベルは確かめる） */
   mBloomFx(id, hid) {
     return this._m(() => {

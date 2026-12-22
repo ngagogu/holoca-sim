@@ -243,6 +243,9 @@ export function compileSentence(raw) {
     return null;
   }
 
+  // ステージのホロメンをデッキに戻す
+  m = s.match(/^(自分の.+?)(\d+)人をデッキの(上|下)に戻(す|せる)。$/);
+  if (m) { const h = parseHolo(m[1] + m[2] + "人"); if (h) return { steps: [{ t: "holoToDeck", holo: h, where: m[3] === "上" ? "top" : "bottom", optional: m[4] === "せる" }] }; }
   // 残りHPを N にする
   m = s.match(/^(.+?)の残りHPを(\d+)にする。$/);
   if (m) { const h = parseHolo(m[1].replace(/(センター|コラボ|バック)ポジションの(.*?)ホロメン/, "$2$1ホロメン")); if (h) return { steps: [{ t: "setHP", holo: h, v: +m[2] }] }; }
@@ -733,6 +736,7 @@ function parseCondExtra(s) {
   if (m) { const thisTurn = /^このターン/.test(s); return x => x.g.s.log.some(e => e.k === "oshi" && e.a[0] === x.g.P(x.pi).name && (!thisTurn || e.t === x.g.s.turn) && (!m[2] || e.a[1] === m[2]) && (!m[1] || (x.g.def(x.g.P(x.pi).oshi).skills || []).some(k => k.kind === "sp" && k.name === e.a[1]))); }
   m = s.match(/^このターンに自分が(.+?)を使って(いた|いない)$/);
   if (m) { const f = parseFilter(m[1].replace(/カード$/, "")); if (f) return x => { const used = x.g.s.log.some(e => e.t === x.g.s.turn && (e.k === "support" || e.k === "attach") && e.a[0] === x.g.P(x.pi).name && (() => { const id = e.k === "support" ? e.a[2] : e.a[3]; const d = id ? x.g.def(id) : null; return !!d && f(d); })()); return m[2] === "いた" ? used : !used; }; }
+  if (/^このターンに自分のホロメンがステージからデッキに戻っていた$/.test(s)) return x => x.g.s.log.some(e => e.t === x.g.s.turn && e.k === "toDeck" && e.a[0] === x.g.P(x.pi).name);
   // 前の相手のターンにダウン
   m = s.match(/^(?:前の|直前の)相手のターンに自分の(.*?)ホロメンがダウンしていた$/);
   if (m) { const f = m[1] ? parseFilter(m[1] + "ホロメン") : () => true; if (f) return x => x.g.s.log.some(e => e.k === "down" && e.t === x.g.s.turn - 1 && e.a[0] === x.g.P(x.pi).name && (() => { const d = e.a[2] && x.g.db.get(e.a[2]); return !d || f(d); })()); }
@@ -1226,6 +1230,16 @@ export async function runSteps(g, steps, ctx, ui) {
           const pick = cands.length === 1 ? cands : await ui.chooseCards(`${g.top(g.findH(hid).h).name} に送るエールを選ぶ`, cands, 1, 1);
           if (pick[0]) g.mMove(pick[0], { hid, as: "cheer" });
         }
+        break;
+      }
+      case "holoToDeck": {
+        const cands = (await (async () => { const h2 = Object.assign({}, st.holo, { all: true }); return chooseHolo(g, ctx, h2, ui, ""); })());
+        if (!cands.length) { await ui.toast("対象のホロメンがいません"); break; }
+        if (st.optional && (await ui.ask("ホロメンをデッキに戻しますか？", ["はい", "いいえ"])) !== "はい") break;
+        const n = st.holo.n || 1;
+        const pick = cands.length <= n ? cands : await ui.chooseHolos("デッキに戻すホロメン", cands, n);
+        for (const hid of pick) g.mReturnHToDeck(hid, st.where);
+        ctx.paidIds = pick;
         break;
       }
       case "setHP": { const hs = await chooseHolo(g, ctx, st.holo, ui, `残りHPを${st.v}にするホロメン`); for (const hid of hs) g.mSetHP(hid, st.v); break; }
