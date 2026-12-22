@@ -495,13 +495,13 @@ export class DeckView {
         const p = prs[+b.dataset.i];
         d.art = d.art || {};
         if (p === db.basePrint(no)) delete d.art[no]; else d.art[no] = p.img;
-        this.app.closeModal(); this.changed(); this.render();
+        this.app.closeModal(); this.keepPane(() => this.changed());   // 一覧を開いたまま、同じ位置で続けて変えられるように
         this.app.toast(t("rareSet", c ? c.name : no, p.rare));
       }));
       body.querySelector("#rareAll").addEventListener("click", () => {
         if (!Object.keys(d.art || {}).length) { this.app.closeModal(); return; }
         if (!confirm(t("rareResetConfirm"))) return;
-        d.art = {}; this.app.closeModal(); this.changed(); this.render();
+        d.art = {}; this.app.closeModal(); this.keepPane(() => this.changed());
       });
     });
   }
@@ -763,6 +763,15 @@ export class DeckView {
     return true;
   }
 
+  /** 描き直しても、右側の画面（スマホでは開いた画面）とページのスクロール位置を保つ */
+  keepPane(fn) {
+    const pane = this.el.querySelector("#dpane");
+    const top = pane ? pane.scrollTop : 0, y = window.scrollY, open = pane && pane.classList.contains("open");
+    fn();
+    const p2 = this.el.querySelector("#dpane");
+    if (p2) { if (open) p2.classList.add("open"); p2.scrollTop = top; }
+    window.scrollTo(0, y);
+  }
   /** 右側の画面を開く（tab：edit＝編集中のデッキ／saved＝保存したデッキ） */
   openPane(tab) {
     this.paneTab = tab;
