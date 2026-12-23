@@ -142,6 +142,12 @@ export class Game {
       this.log("trig", this.P(it.p).name, it.label);
     }
   }
+  /** ステージのすべてのホロメン（とダウンしたホロメン）に、ほかのホロメンの出来事を知らせる */
+  _triggerAll(ev, info = {}) {
+    const seen = new Set();
+    for (const q of [0, 1]) { if (!this.P(q)) continue; for (const h of this.allH(q)) { seen.add(h.hid); this._trigger(h, ev, info); } }
+    for (const x of info.extra || []) if (!seen.has(x.h.hid)) this._trigger(x.h, ev, Object.assign({}, info, { sources: x.sources, pos: x.pos }));
+  }
   cheerColor(id) { const d = this.def(id); return (d && d.color && d.color[0]) || "any"; }
 
   /** カードの場所を探す → {pi, zone, h?} */
@@ -434,6 +440,7 @@ export class Game {
         }
         return true;
       });
+      this._triggerAll("perfStart", { subjectOwner: pi });
       // 予約した効果：「次の（自分／相手）のパフォーマンスステップが開始する時」
       for (const d of this.s.delayed || []) {
         if (d.done || d.forPi !== pi || (d.turn === this.s.turn && d.inPerf)) continue;
@@ -444,9 +451,12 @@ export class Game {
     }
     return this.ok();
   }
-  endTurn() {
+  endTurn(opt = {}) {
     if (this.s.pending.length || !["main", "performance"].includes(this.s.step)) return this.err("e_phase");
-    this.snapshot();
+    if (!opt.reactDone && this.s.step === "performance" && this.reactOptions(this.s.active, "perfEnd", { key: "pe" }).length) { this.snapshot(); this._offerReact(this.s.active, "perfEnd", { key: "pe" }, { t: "endTurn" }); return this.ok({ deferred: true }); }
+    if (!opt.reactDone) this.snapshot();
+    if (this.s.step === "performance") this._triggerAll("perfEnd", { subjectOwner: this.s.active });
+    this._triggerAll("endStart", { subjectOwner: this.s.active });
     this.s.step = "end"; this._advance();
     return this.ok();
   }
@@ -829,6 +839,7 @@ export class Game {
     const L = this._detach(id);
     const h = this._newH(id, L.pi); this.P(L.pi).back.push(h);
     this.log("playBack", this.P(L.pi).name, this.def(id).name);
+    this._triggerAll("anyEnter", { subjectH: h, subjectOwner: L.pi, subjectPos: "back", subjectHid: h.hid, ctx: { chosen: [h.hid] } });
     return this.ok({ hid: h.hid });
   }
   bloom(id, hid) {
@@ -858,6 +869,7 @@ export class Game {
     this._stage("collab", f.pi, { h: f.h });
     this._trigger(f.h, "collab");
     this._trigger(f.h, "toCollab");
+    this._triggerAll("anyCollab", { subjectH: f.h, subjectOwner: f.pi, subjectPos: "collab", subjectHid: f.h.hid, ctx: { chosen: [f.h.hid] } });
     return this.ok({ hid, effects: (this.top(f.h).keywords || []).filter(k => k.kind === "collab") });
   }
   baton(hid, payIds) {
@@ -887,6 +899,7 @@ export class Game {
       const f = this.findH(hid); f.h.support.push(id);
       this.log("attach", p.name, d.name, this.top(f.h).name, id);
       if (d.text) this._trigger(f.h, "attached", { zone: L.zone, sources: [{ src: d.sub, name: d.name, text: d.text, card: d, id }] });
+      this._trigger(f.h, "gotSupport", { supName: d.name });
       this._stage("attach", L.pi, { h: f.h, card: id });
     } else {
       p.archive.push(id);
@@ -904,7 +917,102 @@ export class Game {
     for (const id of paid) this._fromHolopower(id, pi);
     if (kind === "sp") p.spUsed = true; else p.oshiTurn = this.s.turn;
     this.log("oshi", p.name, r.sk.name, r.cost);
+    this._triggerAll("oshiUsed", { subjectOwner: pi, kind, skill: r.sk.name });
     return this.ok({ text: r.sk.text, name: r.sk.name, paid });
+  }
+
+  // ------------------------------------------------------------ 「…時に使える」推しスキル（その時に使うかを聞く）
+  /** ev: damage（相手からダメージを受ける時）／down（ダウンした時）／kill（ダウンさせた時）／dealtBack（相手のバックにダメージを与えた時）／special（特殊ダメージを与えた時）／arts（アーツを使った時）／perfEnd */
+  reactOptions(pi, ev, info = {}) {
+    if (this.s.solo || pi === null || pi === undefined) return [];
+    const p = this.P(pi), d = p && this.def(p.oshi); if (!d) return [];
+    const out = [];
+    for (const sk of d.skills || []) {
+      if (sk.kind !== "oshi" && sk.kind !== "sp") continue;
+      const t = String(sk.text || "").normalize("NFKC").replace(/\s+/g, "");
+      const m = t.match(/^(.*?)時に使える:(.+)$/); if (!m) continue;
+      if ((p.reactNo || {})[sk.kind] === `${this.s.turn}|${ev}|${info.key || ""}`) continue;
+      if (!this.reactFits(pi, m[1], ev, info)) continue;
+      const c = this.canOshi(pi, sk.kind); if (!c.ok || c.cost === undefined) continue;
+      if (sk.kind === "sp" && p.spUsed) continue;
+      if (sk.kind === "oshi" && p.oshiTurn === this.s.turn) continue;
+      out.push({ kind: sk.kind, name: sk.name, cost: c.cost, body: m[2] });
+    }
+    return out;
+  }
+  /** 「自分の〈A〉が付いている〈B〉」「#Promiseを持つホロメン」「紫センターホロメン」などが、そのホロメンに当てはまるか */
+  reactSubject(phrase, h, pos) {
+    if (!h) return false;
+    const d = this.top(h);
+    let ph = phrase.replace(/^ステージの/, "");
+    const am = ph.match(/^〈([^〉]+)〉が付いている〈([^〉]+)〉$/);
+    if (am) return this.hasName(d, am[2]) && h.support.some(id => this.def(id).name === am[1]);
+    const pm = ph.match(/^(.*?)(センター|コラボ|バック)ホロメン$/);
+    if (pm) { if ((pos ?? (this.findH(h.hid) || {}).pos) !== pm[2].replace("センター", "center").replace("コラボ", "collab").replace("バック", "back")) return false; ph = pm[1] + "ホロメン"; }
+    if (ph === "ホロメン") return d.type === "holomem";
+    const f = parseFilter(ph) || parseFilter(ph + "ホロメン");
+    return !!f && f(d);
+  }
+  reactFits(pi, cond, ev, info) {
+    let c = cond;
+    if (/^相手のターンで、/.test(c)) { if (this.s.active === pi) return false; c = c.replace(/^相手のターンで、/, ""); }
+    if (/^自分のターンで、/.test(c)) { if (this.s.active !== pi) return false; c = c.replace(/^自分のターンで、/, ""); }
+    const pre = c.match(/^(.+?)で、(自分の.+)$/);
+    if (pre) { if (condCheck(this, pi, null, pre[1]) !== true) return false; c = pre[2]; }
+    let m;
+    switch (ev) {
+      case "damage": return !!(m = c.match(/^自分の(.+?)が相手からダメージを受ける$/)) && this.reactSubject(m[1], info.h);
+      case "down": return !!(m = c.match(/^自分の(.+?)がダウンした$/)) && this.reactSubject(m[1], info.h, info.pos);
+      case "kill": return !!(m = c.match(/^自分の(.+?)が相手の(センター)?ホロメンをダウンさせた$/)) && (!m[2] || info.targetPos === "center") && this.reactSubject(m[1], info.h);
+      case "dealtBack": return !!(m = c.match(/^(?:この推しホロメンか)?自分の(.+?)が相手のバックホロメンにダメージを与えた$/)) && this.reactSubject(m[1], info.h);
+      case "special": return /^相手のホロメン1人に特殊ダメージを与えた$/.test(c);
+      case "arts": return !!(m = c.match(/^自分の(.+?)がアーツを使った$/)) && this.reactSubject(m[1], info.h);
+      case "perfEnd": return /^自分のパフォーマンスステップが終了する$/.test(c) && this.s.active === pi;
+    }
+    return false;
+  }
+  /** 使うかを聞く（resume があれば、答えの後でその続きを行う） */
+  _offerReact(pi, ev, info, resume = null) {
+    const opts = this.reactOptions(pi, ev, info);
+    if (!opts.length) return false;
+    if (this.s.pending.some(pd => pd.kind === "react" && pd.p === pi && pd.ev === ev && pd.key === (info.key || ""))) return false;
+    const pd = { kind: "react", p: pi, ev, key: info.key || "", opts, ctx: info.ctx || {}, resume };
+    if (resume) this.s.pending.unshift(pd); else this.s.pending.push(pd);
+    return true;
+  }
+  /** 推しスキルを使う（ホロパワーを払う）。効果の文は画面側で処理する */
+  reactUse(kind) {
+    const pd = this.s.pending.find(x => x.kind === "react"); if (!pd) return this.err("e_phase");
+    const o = pd.opts.find(x => x.kind === kind); if (!o) return this.err("e_target");
+    const p = this.P(pd.p), paid = [];
+    for (let i = 0; i < o.cost && p.holopower.length; i++) { const id = p.holopower.shift(); p.archive.push(id); paid.push(id); }
+    for (const id of paid) this._fromHolopower(id, pd.p);
+    if (kind === "sp") p.spUsed = true; else p.oshiTurn = this.s.turn;
+    this.log("oshi", p.name, o.name, o.cost);
+    this._triggerAll("oshiUsed", { subjectOwner: pd.p, kind, skill: o.name });
+    pd.used = kind;
+    return this.ok({ body: o.body, name: o.name, ctx: pd.ctx, pi: pd.p, paid });
+  }
+  /** 答えた後：待ちを外して、止めていた続き（アーツのダメージ・ライフが減る・ターン終了）を行う */
+  reactFinish() {
+    const i = this.s.pending.findIndex(x => x.kind === "react"); if (i < 0) return this.err("e_phase");
+    const pd = this.s.pending.splice(i, 1)[0];
+    if (!pd.used) { const p = this.P(pd.p); for (const o of pd.opts) (p.reactNo = p.reactNo || {})[o.kind] = `${this.s.turn}|${pd.ev}|${pd.key}`; }
+    const rs = pd.resume; if (!rs) return this.ok({ resumed: null });
+    if (rs.t === "arts") { const r = this.arts(rs.hid, rs.i, rs.targetHid, rs.bonus, Object.assign({}, rs.opt, { reactDone: true, declared: true })); return Object.assign(r, { resumed: "arts" }); }
+    if (rs.t === "lifeLoss") { const n = Math.max(0, rs.loss - (this.s.lifeReduce || 0)); this.s.lifeReduce = 0; this._lifeLossNow(rs.pi, n); this._checkWin(); return this.ok({ resumed: "lifeLoss" }); }
+    if (rs.t === "endTurn") return Object.assign(this.endTurn({ reactDone: true }), { resumed: "endTurn" });
+    return this.ok();
+  }
+  _lifeLossNow(pi, loss) {
+    const p = this.P(pi);
+    for (let i = 0; i < loss; i++) {
+      p.lifeLost++;
+      if (!p.life.length) break;
+      const card = p.life.shift();
+      if (this.allH(pi).length) this.s.pending.push({ kind: "lifeCheer", p: pi, card });
+      else p.archive.push(card);
+    }
   }
 
   // ------------------------------------------------------------ パフォーマンス
@@ -912,13 +1020,20 @@ export class Game {
     const r = this.canArts(hid, i, targetHid, opt); if (!r.ok) return r;
     const g = this.findH(targetHid);
     if (!g && !this.s.solo) return this.err("e_target");
-    this.snapshot();
+    if (!opt.reactDone) this.snapshot();
     const f = this.findH(hid);
     if (!g) {   // 一人回し：相手がいないので数値だけ記録
       const dm = this.artsDamage(hid, i, null, bonus);
       this._artsUsed(f, i);
       this.log("arts", this.P(f.pi).name, this.top(f.h).name, this.top(f.h).arts[i].name, "-", dm.total, 0);
       return this.ok({ dmg: dm, down: false, text: this.top(f.h).arts[i].text });
+    }
+    if (!opt.reactDone) {
+      const ro = this.reactOptions(g.pi, "damage", { h: g.h });
+      if (ro.length) {
+        this.s.pending.unshift({ kind: "react", p: g.pi, ev: "damage", key: g.h.hid, opts: ro, ctx: { chosen: [g.h.hid], target: g.h.hid }, resume: { t: "arts", hid, i, targetHid, bonus, opt } });
+        return this.ok({ deferred: true });
+      }
     }
     const dm = this.artsDamage(hid, i, targetHid, bonus);
     this._artsUsed(f, i);
@@ -933,9 +1048,20 @@ export class Game {
     if (dmods.capArts && total >= dmods.capArts && !noCut) total = 0;
     if (total !== dm.total) dm.total = total;
     this.log("arts", this.P(f.pi).name, this.top(f.h).name, a.name, this.top(g.h).name, dm.total, dm.tokkou);
+    const tpos = g.pos;
     const down = this._damage(g.h, dm.total, { byArts: true, attacker: f.h });
     this._trigger(f.h, "arts");
-    if (down) this._trigger(f.h, "kill");
+    if (down) this._trigger(f.h, "kill", { targetPos: tpos });
+    if (this.findH(hid)) {
+      this._triggerAll("anyArts", { subjectH: f.h, subjectOwner: f.pi, subjectHid: f.h.hid, ctx: { chosen: [f.h.hid] } });
+      if (down) this._triggerAll("anyKill", { subjectH: f.h, subjectOwner: f.pi, subjectHid: f.h.hid, ctx: { chosen: [f.h.hid] } });
+    }
+    // 「…時に使える」推しスキル（自分の番の出来事）
+    if (this.findH(hid)) {
+      this._offerReact(f.pi, "arts", { h: f.h, key: hid + "|" + i, ctx: { hid } });
+      if (down) this._offerReact(f.pi, "kill", { h: f.h, targetPos: tpos, key: targetHid, ctx: { hid } });
+      if (!down && tpos === "back" && dm.total > 0) this._offerReact(f.pi, "dealtBack", { h: f.h, key: targetHid, ctx: { chosen: [targetHid], hid } });
+    }
     return this.ok({ dmg: dm, down, text: a.text });
   }
   /** アーツを使った記録（トワのもう1回・ぼたんの回数） */
@@ -964,6 +1090,9 @@ export class Game {
     if (n > 0 && opt.special) { const pm = this.pmods(h); n = pm.immuneSpecial ? 0 : Math.max(0, n - pm.cutSpecial); }
     h.dmg = Math.max(0, h.dmg + n);
     if (n > 0) this._trigger(h, "damaged", { byArts: !!opt.byArts, n });
+    if (n > 0) this._triggerAll("anyDamaged", { subjectH: h, subjectOwner: h.owner, subjectHid: h.hid, byArts: !!opt.byArts, ctx: { chosen: [h.hid] } });
+    if (n > 0 && opt.special && opt.attacker && opt.attacker.owner !== h.owner && this.findH(opt.attacker.hid)) this._trigger(opt.attacker, "specialDealt", { n });
+    if (n > 0 && opt.special && h.owner !== this.s.active && !opt.noReact) this._offerReact(this.s.active, "special", { key: h.hid + "|" + this.s.log.length, ctx: { chosen: [h.hid] } });
     if (n > 0 && h.dmg >= this.hpOf(h)) { this._down(h, opt); return true; }
     return false;
   }
@@ -974,9 +1103,10 @@ export class Game {
     const f0 = this.findH(h.hid);
     const sources = abilityTexts(this, h);
     const downCards = [...h.cards, ...h.support];
+    const downInfo = { hid: h.hid, stack: [...h.cards], cheers: [...h.cheers], support: [...h.support], pos: f0 && f0.pos, name: d.name };
     this._trigger(h, "down", { sources, pos: f0 && f0.pos, ctx: { downCards, downName: d.name } });
     // 能力の特殊ダメージでダウンさせた時も「このホロメンが相手のホロメンをダウンさせた時」が働く（アーツは arts() で扱う）
-    if (opt.attacker && !opt.byArts && opt.attacker.owner !== pi && this.findH(opt.attacker.hid)) this._trigger(opt.attacker, "kill");
+    if (opt.attacker && !opt.byArts && opt.attacker.owner !== pi && this.findH(opt.attacker.hid)) this._trigger(opt.attacker, "kill", { targetPos: f0 && f0.pos });
     this._removeHFromStage(h, "archive");
     if (opt.noLife) { this._checkWin(); return; }
     let loss = d.lifeLoss || 1;
@@ -990,13 +1120,11 @@ export class Game {
       if (m.life) { loss += m.life; this.log("lifeLoss", p.name, m.life); }
       if (m.draw) { this._draw(m.pi, m.draw); this.log("mDraw", this.P(m.pi).name, m.draw); }
     }
-    for (let i = 0; i < loss; i++) {
-      p.lifeLost++;
-      if (!p.life.length) break;
-      const card = p.life.shift();
-      if (this.allH(pi).length) this.s.pending.push({ kind: "lifeCheer", p: pi, card });
-      else p.archive.push(card);
-    }
+    const fake = { hid: downInfo.hid, owner: pi, cards: downInfo.stack, cheers: downInfo.cheers, support: downInfo.support, dmg: 0 };
+    this._triggerAll("anyDown", { subjectH: fake, subjectOwner: pi, subjectPos: downInfo.pos, subjectHid: downInfo.hid, extra: [{ h: fake, sources, pos: downInfo.pos }], ctx: { down: downInfo } });
+    if (opt.attacker && !opt.byArts && opt.attacker.owner !== pi && this.findH(opt.attacker.hid)) this._offerReact(opt.attacker.owner, "kill", { h: opt.attacker, targetPos: downInfo.pos, key: downInfo.hid, ctx: { hid: opt.attacker.hid } });
+    if (this._offerReact(pi, "down", { h: fake, pos: downInfo.pos, key: downInfo.hid, ctx: { down: downInfo } }, { t: "lifeLoss", pi, loss })) return;
+    this._lifeLossNow(pi, loss);
     this._checkWin();
   }
 
@@ -1017,7 +1145,7 @@ export class Game {
         this._detach(id);
         if (dest.as === "cheer") f.h.cheers.push(id); else if (dest.as === "stack") f.h.cards.push(id); else f.h.support.push(id);
         if (dest.as === "cheer") this._trigger(f.h, "cheered");
-        else if (dest.as !== "stack") { const d = this.def(id); if (d && d.text) this._trigger(f.h, "attached", { zone: L.zone, sources: [{ src: d.sub, name: d.name, text: d.text, card: d, id }] }); }
+        else if (dest.as !== "stack") { const d = this.def(id); if (d && d.text) this._trigger(f.h, "attached", { zone: L.zone, sources: [{ src: d.sub, name: d.name, text: d.text, card: d, id }] }); if (d) this._trigger(f.h, "gotSupport", { supName: d.name }); }
         this.log("mAttach", this.P(f.pi).name, this.def(id).name, this.top(f.h).name);
         return;
       }
@@ -1099,10 +1227,12 @@ export class Game {
     return this._m(() => {
       const f = this.findH(hid); if (!f) return this.err("e_target");
       const p = this.P(f.pi), d = this.top(f.h), cards = f.h.cards.slice();
+      const fake = { hid: f.h.hid, owner: f.pi, cards: cards.slice(), cheers: [], support: [], dmg: 0 }, fpos = f.pos;
       if (f.h.cheers.length) this._stat(f.pi, "cheerArchived", f.h.cheers.length);
       for (const id of [...f.h.cheers, ...f.h.support]) p.archive.push(id);
       f.h.cheers = []; f.h.support = [];
       f.h.cards = [];
+      this._triggerAll("anyToDeck", { subjectH: fake, subjectOwner: f.pi, subjectPos: fpos, subjectHid: fake.hid });
       this._removeHFromStage(f.h, "archive");
       if (where === "top") p.deck.unshift(...cards.reverse()); else p.deck.push(...cards);
       this.log("toDeck", p.name, d.name, d.no);

@@ -160,6 +160,20 @@ const ZONE_JA = { deck: "デッキ", archive: "アーカイブ", holopower: "ホ
  */
 export function compileSentence(raw) {
   let s = normText(raw).replace(/^(そして|その後|さらに)、?/, "").replace(/^■/, "").replace(/^\[(?:ターン|ゲーム)に\d+回\]/, "");
+  // 「…時に使える」推しスキルの効果
+  { let sm;
+    if ((sm = s.match(/^そのホロメン1人が受けるダメージ-(\d+)。$/))) return { steps: [{ t: "takenMod", v: +sm[1] }] };
+    if ((sm = s.match(/^自分の〈([^〉]+)〉全員が受けるダメージ-(\d+)。$/))) return { steps: [{ t: "takenMod", v: +sm[2], name: sm[1] }] };
+    if ((sm = s.match(/^(?:さらに、)?自分の減るライフ-(\d+)。$/))) return { steps: [{ t: "lifeReduce", n: +sm[1] }] };
+    if (/^(?:さらに、)?ダウンした1人を選び、そのホロメンを含め重なっているホロメンすべてを手札に戻す。$/.test(s)) return { steps: [{ t: "downStack", all: true }] };
+    if ((sm = s.match(/^自分のダウンしたホロメン1人の(?:(白|緑|赤|青|紫|黄))?エールすべてを、自分の他のホロメンに割り振って付け替える。$/))) return { steps: [{ t: "downCheer", color: sm[1] ? COLOR_JA[sm[1]] : null, n: 99 }] };
+    if ((sm = s.match(/^そのホロメンのエール(\d+)枚を自分の他のホロメンに付け替え、そのダウンしたホロメンを含め重なっているホロメンの中から(\d+)枚を手札に戻す。$/))) return { steps: [{ t: "downCheer", color: null, n: +sm[1] }, { t: "downStack", n: +sm[2] }] };
+    if ((sm = s.match(/^そのホロメンに付いている(ファン|マスコット|ツール)(\d+)枚を手札に戻す。$/))) return { steps: [{ t: "downSupport", sub: { ファン: "fan", マスコット: "mascot", ツール: "tool" }[sm[1]], n: +sm[2] }] };
+    if ((sm = s.match(/^そのホロメンのエール(\d+)枚を自分の他の(.+?)に付け替える。$/))) { const h = parseHolo("自分の" + sm[2]); if (h) return { steps: [{ t: "moveCheer", from: "chosen", n: +sm[1], holo: h }] }; }
+    if ((sm = s.match(/^相手のセンターホロメンとコラボホロメンのエール(\d+)枚ずつを(?:好きな順で)?(エールデッキの下に戻す|アーカイブする)。$/))) { const to = sm[2] === "アーカイブする" ? "archive" : "cheerDeckBottom"; return { steps: ["center", "collab"].map(p => ({ t: "oppCheer", holo: { side: "opp", pos: [p], n: 1, all: true }, n: +sm[1], to })) }; }
+    if ((sm = s.match(/^このターンに自分の(.+?)がアーツを使った回数1回につき、自分のデッキを(\d+)枚引く。$/))) { const f = parseFilter(sm[1]); if (f) return { steps: [{ t: "drawPerArts", filterText: sm[1], n: +sm[2] }] }; }
+    if ((sm = s.match(/^その相手のバックホロメン1人に特殊ダメージ(\d+)を与える。$/))) return { steps: [{ t: "special", holo: { side: "opp", pos: ["back"], n: 1, chosen: true }, v: +sm[1] }] };
+  }
   // 「このカードは、前の相手のターンに自分のホロメンがダウンしていなければ使えない。」
   { const sm = s.match(/^このカードは、(.+?)してい(?:なければ|ない時にしか)使えない。$/); if (sm) { const c = parseCond(sm[1] + "していた"); if (c) return { steps: [{ t: "require", cond: c, text: sm[1] + "していた" }] }; } }
   // 「自分のデッキを2枚引き、サイコロを1回振る:…」：2つの文に分ける
@@ -718,7 +732,7 @@ function parseCondExtra(s) {
   const cmp = (n, k, op) => op === "以上" ? n >= k : op === "以下" ? n <= k : op === "未満" ? n < k : n === k;
   const holoOf = (x, who) => {
     if (who === "このホロメン") { const f = x.ctx.hid && x.g.findH(x.ctx.hid); return f ? [f.h] : []; }
-    if (who === "選んだホロメン" || who === "そのホロメン") return (x.ctx.chosen || []).map(h => x.g.findH(h)).filter(Boolean).map(f => f.h).slice(0, 1);
+    if (who === "選んだホロメン" || who === "そのホロメン") { const hs = (x.ctx.chosen || []).map(h => x.g.findH(h)).filter(Boolean).map(f => f.h).slice(0, 1); if (!hs.length && x.ctx.down) return [{ hid: x.ctx.down.hid, cards: x.ctx.down.stack, cheers: x.ctx.down.cheers, support: x.ctx.down.support, dmg: 0 }]; return hs; }
     if (who === "このアーツの対象") { const f = x.ctx.target && x.g.findH(x.ctx.target); return f ? [f.h] : []; }
     const pm = who.match(/^(自分|相手)の(センター|コラボ)(?:ホロメン)?$/); if (pm) { const q = pm[1] === "相手" ? x.g.opp(x.pi) : x.pi; const h = q === null ? null : x.g.P(q)[POSMAP[pm[2]]]; return h ? [h] : []; }
     return null;
@@ -1170,6 +1184,41 @@ export async function runSteps(g, steps, ctx, ui) {
         await ui.toast(`予約：${st.text}時に処理します`);
         break;
       }
+      case "takenMod": {   // 受けるダメージ-N（このターンの間）
+        const hs = st.name ? g.allH(pi).filter(h => g.hasName(g.top(h), st.name)).map(h => h.hid) : [(ctx.chosen || [])[0] || ctx.target].filter(Boolean);
+        for (const hid of hs) g.s.mods.push({ hid, val: -st.v, turn: g.s.turn, taken: true });
+        if (hs.length) await ui.toast(`受けるダメージ-${st.v}`);
+        break;
+      }
+      case "drawPerArts": {   // このターンに〈…〉がアーツを使った回数
+        const f = parseFilter(st.filterText); const name = g.P(pi).name;
+        const n = g.s.log.filter(e => e.k === "arts" && e.t === g.s.turn && e.a[0] === name && (() => { const d = g.allH(pi).map(h => g.top(h)).find(d => d.name === e.a[1]) || (g.db.cards || []).find?.(c => c.name === e.a[1]); return !!d && f(d); })()).length;
+        if (n) g.mDraw(pi, n * st.n);
+        await ui.toast(`アーツを使った回数 ${n}回 → ${n * st.n}枚引く`);
+        break;
+      }
+      case "lifeReduce": g.s.lifeReduce = (g.s.lifeReduce || 0) + st.n; await ui.toast(`減るライフ-${st.n}`); break;
+      case "downStack": {   // ダウンしたホロメン（重なっていたカード）を手札へ
+        const D = ctx.down; if (!D) break;
+        const P = g.P(pi), ids = D.stack.filter(id => P.archive.includes(id));
+        const pick = st.all ? ids : await ui.chooseCards(`手札に戻すカードを${st.n}枚選ぶ（ダウンしたホロメン）`, ids, Math.min(st.n, ids.length), Math.min(st.n, ids.length));
+        for (const id of pick) g.mMove(id, "hand", pi);
+        break;
+      }
+      case "downCheer": {   // ダウンしたホロメンのエールを、他のホロメンに付け替える
+        const D = ctx.down; if (!D) break;
+        const P = g.P(pi); let ids = D.cheers.filter(id => P.archive.includes(id) && (!st.color || g.cheerColor(id) === st.color));
+        if (st.n < 99) ids = await ui.chooseCards(`付け替えるエールを${st.n}枚選ぶ`, ids, Math.min(st.n, ids.length), Math.min(st.n, ids.length));
+        for (const id of ids) { const t2 = await chooseHolo(g, ctx, { side: "me", pos: null, n: 1 }, ui, `${g.def(id).name} を付けるホロメン`); if (t2[0]) g.mMove(id, { hid: t2[0], as: "cheer" }); }
+        break;
+      }
+      case "downSupport": {
+        const D = ctx.down; if (!D) break;
+        const P = g.P(pi), ids = D.support.filter(id => P.archive.includes(id) && g.def(id).sub === st.sub);
+        const pick = await ui.chooseCards(`手札に戻すカードを選ぶ`, ids, Math.min(st.n, ids.length), Math.min(st.n, ids.length));
+        for (const id of pick) g.mMove(id, "hand", pi);
+        break;
+      }
       case "diceBoth": {   // お互いにサイコロを1回振る
         ctx.dice = g.mDice(pi).value; ctx.diceAll = [ctx.dice];
         if (opp !== null) ctx.oppDice = g.mDice(opp).value;
@@ -1476,7 +1525,7 @@ export async function runSteps(g, steps, ctx, ui) {
         const v = st.per ? st.v * Math.min(countExpr(g, ctx, st.per) ?? await countPer(g, ctx, st.per, ui), ctx.capCount || 99) : st.v;
         if (!v) break;
         const hs = await chooseHolo(g, ctx, st.holo, ui, `HP${v >= 9999 ? "すべて" : v}回復するホロメン`);
-        for (const hid of hs) { const f = g.findH(hid); if (f && f.h.dmg) g.mDamage(hid, -Math.min(v, f.h.dmg)); }
+        for (const hid of hs) { const f = g.findH(hid); if (f && f.h.dmg) { g.mDamage(hid, -Math.min(v, f.h.dmg)); if (f.pi === pi && g._trigger) g._trigger(f.h, "healed"); } }
         break;
       }
       case "selfCheerAll": { const f = ctx.hid && g.findH(ctx.hid); if (f) for (const id of f.h.cheers.slice()) g.mMove(id, st.to, pi); break; }
@@ -1562,6 +1611,7 @@ export async function runSteps(g, steps, ctx, ui) {
       case "moveCheer": {
         let pool = [];
         if (st.from === "self") { const f = ctx.hid && g.findH(ctx.hid); pool = f ? f.h.cheers.slice() : []; }
+        else if (st.from === "chosen") { const f = (ctx.chosen || [])[0] && g.findH(ctx.chosen[0]); pool = f ? f.h.cheers.slice() : []; }
         else for (const h of g.allH(pi)) pool.push(...h.cheers);
         if (!pool.length) break;
         if (st.optional) { const y = await ui.ask("エールを付け替えますか？", ["はい", "いいえ"]); if (y !== "はい") break; }
@@ -2131,8 +2181,23 @@ export function triggered(g, h, ev, info = {}) {
     attached: /^この(?:ファン|マスコット|ツール)を(?:ホロメンに)?(?<from>手札かアーカイブ|手札)から(?:(?<lv>1st以上の)?〈(?<who>[^〉]+)〉に)?付けた時、/,
     collab: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)がコラボした時、/,
     bloom: /^(?:この(?:ファン|マスコット|ツール)が付いているホロメン)がBloomした時、/,
-    arts: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が(?:(?<pos>センター|コラボ)ポジションで)?アーツを使った時、/,
-    kill: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が相手のホロメンをダウンさせた時、/,
+    arts: /^(?:(?<bfrom>1st|Debut)ホロメンからBloomしている)?(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が(?:(?<pos>センター|コラボ)ポジションで)?アーツを使った時、/,
+    healed: /^自分の能力で、(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が回復した時、/,
+    specialDealt: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が相手のホロメンに(?:(?<n>\d+)以上の)?特殊ダメージを与えた時、/,
+    gotSupport: /^このホロメンに〈(?<sup>[^〉]+)〉が付いた時、/,
+    // ほかのホロメンの出来事（「自分の#Justiceを持つホロメンがダウンした時」など）
+    anyDown: /^(?<excl>このホロメン以外の)?(?<side>自分|相手)の(?<subj>.+?)がダウンした時、/,
+    anyCollab: /^(?<excl>このホロメン以外の)?(?<side>自分|相手)の(?<subj>.+?)がコラボした時、/,
+    anyArts: /^(?<excl>このホロメン以外の)?(?<side>自分|相手)の(?<subj>.+?)がアーツを使った時、/,
+    anyKill: /^(?<excl>このホロメン以外の)?(?<side>自分|相手)の(?<subj>.+?)が相手のホロメンをダウンさせた時、/,
+    perfStart: /^(?<side>自分|相手)のパフォーマンスステップが開始する時、/,
+    perfEnd: /^(?<side>自分|相手)のパフォーマンスステップが終了する時、/,
+    kill: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が相手の(?<kpos>センター)?ホロメンをダウンさせた時、/,
+    oshiUsed: /^自分の(?<sp>SP)?推しスキル(?:「(?<sk>[^」]+)」)?を使った時、/,
+    anyToDeck: /^(?<side>自分|相手)の(?<subj>.+?)がステージからデッキに戻った時、/,
+    anyDamaged: /^(?<excl>このホロメン以外の)?(?<side>自分|相手)の(?<subj>.+?)が(?<darts>アーツ)?ダメージを受けた時、/,
+    anyEnter: /^(?<side>自分|相手)の(?<subj>.+?)がステージに出た時、/,
+    endStart: /^(?<side>自分|相手)のエンドステップが開始する時、/,
   }[ev];
   if (!EV) return out;
   const srcs = info.sources || abilityTexts(g, h);
@@ -2151,6 +2216,15 @@ export function triggered(g, h, ev, info = {}) {
       if (turnCond === "自分" && theirTurn) continue;
       const gr = m.groups || {};
       if (gr.pos && POS_JA[gr.pos] !== pos) continue;
+      if (gr.bfrom && !h.cards.slice(0, -1).some(id => { const d = g.def(id); return gr.bfrom === "1st" ? d.bloom === "1st" : d.bloom === "Debut"; })) continue;
+      if (ev === "specialDealt" && gr.n && !(info.n >= +gr.n)) continue;
+      if (gr.kpos && info.targetPos !== "center") continue;
+      if (ev === "oshiUsed") { if (info.subjectOwner !== owner || (gr.sp && info.kind !== "sp") || (gr.sk && info.skill !== gr.sk)) continue; }
+      if (gr.darts && !info.byArts) continue;
+      if (ev === "gotSupport" && info.supName !== gr.sup) continue;
+      if (gr.side && ((gr.side === "自分") !== (info.subjectOwner === owner))) continue;
+      if (gr.excl && info.subjectHid === h.hid) continue;
+      if (gr.subj && !(g.reactSubject && g.reactSubject(gr.subj.replace(/ホロメン$/, "ホロメン"), info.subjectH, info.subjectPos))) continue;
       if (ev === "damaged" && ((gr.arts && !info.byArts) || (gr.n && !(info.n >= +gr.n)))) continue;
       if (ev === "attached") {
         if (gr.from === "手札" && info.zone !== "hand") continue;

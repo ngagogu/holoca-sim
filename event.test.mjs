@@ -182,3 +182,68 @@ await T("きっかけ：1回に40以上のアーツダメージ（hBP09-008）",
   g.s.fxQueue = []; g.s.strict = false; const ai = g.top(a).arts.findIndex(x => x.dmg >= 40); g.arts(a.hid, ai, sb.hid);
   return trig(g).length >= 1 || "no trigger";
 });
+// 「…時に使える」推しスキル（相手のターンに聞く）
+const reactRun = async (g, kind) => { const pd = g.s.pending.find(x => x.kind === "react"); if (!pd) return null; const r = g.reactUse(kind); if (r.ok === false) return r; await runSteps(g, compile(r.body).steps, Object.assign({ pi: r.pi }, r.ctx || {}), ui); return g.reactFinish(); };
+await T("時に使える：受けるダメージ-20（hSD05-001）", async () => {
+  const wh = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.color || []).includes("white") && c.hp >= 100).no;
+  const atk = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.arts || []).some(a => a.dmg >= 30 && a.cost.length <= 1)).no;
+  const g = mk("hSD05-001", { [wh]: 2 }, "hBP09-001", { [atk]: 2 });
+  for (let k = 0; k < 2; k++) g.P(0).holopower.push(g.P(0).deck.shift());
+  const me = put(g, 0, wh, "center"); put(g, 0, FILL, "back");
+  g.s.active = 1; g.s.step = "performance"; g.s.strict = false; const a = put(g, 1, atk, "center"); cheer(g, 1, a, "white", 2);
+  const ai = g.top(a).arts.findIndex(x => x.dmg >= 30); const r = g.arts(a.hid, ai, me.hid);
+  if (!r.deferred) return "not deferred";
+  const r2 = await reactRun(g, "sp"); const base = g.top(a).arts[ai].dmg;
+  return (r2 && r2.resumed === "arts" && me.dmg === base - 20) || `dmg ${me.dmg} base ${base}`;
+});
+await T("時に使える：ダウンした時、減るライフ-1と手札に戻す（hBP01-006）", async () => {
+  const red = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.color || []).includes("red")).no;
+  const atk = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.arts || []).some(a => a.dmg >= 30 && a.cost.length <= 1)).no;
+  const g = mk("hBP01-006", { [red]: 2 }, "hBP09-001", { [atk]: 2 });
+  for (let k = 0; k < 2; k++) g.P(0).holopower.push(g.P(0).deck.shift());
+  const me = put(g, 0, red, "center"); put(g, 0, FILL, "back"); me.dmg = g.hpOf(me) - 1; const stackId = me.cards[0];
+  g.s.active = 1; g.s.step = "performance"; g.s.strict = false; const a = put(g, 1, atk, "center"); cheer(g, 1, a, "white", 2);
+  const life0 = g.P(0).life.length; const ai = g.top(a).arts.findIndex(x => x.dmg >= 30); const r = g.arts(a.hid, ai, me.hid);
+  if (!r.down) return "no down"; const pend = g.s.pending.some(x => x.kind === "react" && x.ev === "down");
+  await reactRun(g, "sp");
+  return (pend && g.P(0).life.length === life0 && g.P(0).hand.includes(stackId)) || `pend ${pend} life ${life0}->${g.P(0).life.length} hand ${g.P(0).hand.includes(stackId)}`;
+});
+await T("時に使える：使わないを選ぶと普段どおり", async () => {
+  const wh = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.color || []).includes("white") && c.hp >= 100).no;
+  const atk = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.arts || []).some(a => a.dmg >= 30 && a.cost.length <= 1)).no;
+  const g = mk("hSD05-001", { [wh]: 2 }, "hBP09-001", { [atk]: 2 });
+  for (let k = 0; k < 2; k++) g.P(0).holopower.push(g.P(0).deck.shift());
+  const me = put(g, 0, wh, "center"); put(g, 0, FILL, "back");
+  g.s.active = 1; g.s.step = "performance"; g.s.strict = false; const a = put(g, 1, atk, "center"); cheer(g, 1, a, "white", 2);
+  const ai = g.top(a).arts.findIndex(x => x.dmg >= 30); g.arts(a.hid, ai, me.hid); const r2 = g.reactFinish();
+  return (r2.resumed === "arts" && me.dmg === g.top(a).arts[ai].dmg && g.P(0).holopower.length === 2) || `dmg ${me.dmg}`;
+});
+// ほかのホロメンの出来事で働く能力
+await T("きっかけ：このホロメン以外の自分の#Justiceがダウンした（hBP08-046）", async () => {
+  const just = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.tags || []).includes("#Justice") && c.no !== "hBP08-046").no;
+  const atk = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.arts || []).some(a => a.dmg >= 30 && a.cost.length <= 1)).no;
+  const g = mk("hBP09-001", { "hBP08-046": 2, [just]: 2 }, "hBP09-001", { [atk]: 2 });
+  const c = put(g, 0, just, "center"); put(g, 0, "hBP08-046", "collab"); put(g, 0, FILL, "back"); c.dmg = g.hpOf(c) - 1;
+  g.s.active = 1; g.s.step = "performance"; g.s.strict = false; const a = put(g, 1, atk, "center"); cheer(g, 1, a, "white", 2);
+  g.s.fxQueue = []; g.arts(a.hid, g.top(a).arts.findIndex(x => x.dmg >= 30), c.hid);
+  return (g.s.fxQueue || []).some(x => x.p === 0) || (g.s.fxQueue || []).map(x => x.label).join(",") || "none";
+});
+await T("きっかけ：このホロメンに〈ミオファ〉が付いた（hBP07-024）", () => {
+  const miofa = data.cards.find(c => c.type === "support" && c.name === "ミオファ").no;
+  const g = mk("hBP09-001", { "hBP07-024": 2, [miofa]: 1 }); const h = put(g, 0, "hBP07-024", "center");
+  const id = [...g.P(0).hand, ...g.P(0).deck].find(x => g.def(x).no === miofa); g.s.fxQueue = []; g.mMove(id, { hid: h.hid, as: "support" });
+  return (g.s.fxQueue || []).length >= 1 || "none";
+});
+await T("きっかけ：1stからBloomしているこのホロメンがアーツを使った（hBP06-065）", () => {
+  const first = H("ロボ子さん", c => c.bloom === "1st" && c.no !== "hBP06-065"); const deb = H("ロボ子さん", c => c.bloom === "Debut");
+  const g = mk("hBP09-001", { "hBP06-065": 2, [first]: 2, [deb]: 2 });
+  const h = put(g, 0, deb, "center"); const P = g.P(0);
+  for (const no of [first, "hBP06-065"]) { const id = [...P.hand, ...P.deck].find(x => g.def(x).no === no); for (const z of ["hand", "deck"]) { const i = P[z].indexOf(id); if (i >= 0) P[z].splice(i, 1); } h.cards.push(id); }
+  cheer(g, 0, h, "white", 3); cheer(g, 0, h, "purple", 2); const o = put(g, 1, FILL, "center"); put(g, 1, FILL, "back");
+  g.s.step = "performance"; g.s.strict = false; g.s.fxQueue = []; g.arts(h.hid, 0, o.hid);
+  return (g.s.fxQueue || []).some(x => x.p === 0) || "none";
+});
+await T("きっかけ：自分のパフォーマンスステップが開始する（hSD11-006）", () => {
+  const g = mk("hBP09-001", { "hSD11-006": 2 }); put(g, 0, "hSD11-006", "center"); g.s.fxQueue = []; g.endMain();
+  return (g.s.fxQueue || []).length >= 1 || "none";
+});

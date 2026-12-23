@@ -43,6 +43,7 @@ function resolvePending(g, pd) {
   const p = g.P(pd.p);
   switch (pd.kind) {
     case "mulligan": return g.resolve({ mull: false });
+    case "react": return g.reactFinish();   // 「…時に使える」推しスキル（画面のないCPUは使わない）
     case "mullReturn": {
       const ids = [...p.hand].sort((a, b) => handValue(g, pd.p, a) - handValue(g, pd.p, b)).slice(0, pd.n);
       return g.resolve({ ids });

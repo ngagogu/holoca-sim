@@ -193,6 +193,8 @@ export class BoardView {
     for (const e of log.slice(this._seenLog)) if (e.k === "stage") this.app.toast("✨ " + this.fmtLog(e), 4000);
     this._seenLog = log.length; this._seenGame = this._gid;
     if (this.g.s.fxQueue && this.g.s.fxQueue.length && !this.fx && !this._draining) setTimeout(() => this.drainFx(), 0);
+    // 「…時に使える」推しスキル：使うかを聞く（人の番。CPU は scheduleCpu で）
+    { const p0 = this.g.s.pending[0]; if (p0 && p0.kind === "react" && !this.cpuPoint(p0.p) && !this._reacting && !this.fx) setTimeout(() => this.handleReact(), 0); }
     // マリガン・配置の番が来たら、一度だけ手札と自分のステージが下の案内に隠れない位置（一番下）へ
     const pd = this.g && this.g.s.pending[0];
     const key = pd && this._gid + ":" + pd.kind + ":" + pd.p;
@@ -376,6 +378,7 @@ export class BoardView {
     if (this.fx) return `⚙ <b>${esc(this.fx.label)}</b> ${esc(t("fxRunning"))}`;
     const pd = s.pending[0];
     if (!pd) return this.cpu !== null && s.active === this.cpu ? esc(t("cpuThinking")) : "";
+    if (pd.kind === "react") return `<b>${esc(g.P(pd.p).name)}</b>｜${esc(t("react_" + pd.ev))} ${esc(t("reactAsk"))}`;
     // マリガンの間は、どちらが先攻か・先攻の決定を出す
     const mullPhase = !s.solo && ["mulligan", "mullReturn"].includes(pd.kind);
     const side = pi => esc(t(pi === s.first ? "firstSide" : "secondSide"));
@@ -607,6 +610,32 @@ export class BoardView {
     this.render();
     return ctx;
   }
+  /** 「…時に使える」推しスキルを使うか聞いて、使うなら効果を処理し、止めていた続きを行う */
+  async handleReact() {
+    const g = this.g; const pd = g && g.s.pending[0];
+    if (!pd || pd.kind !== "react" || this._reacting || this.fx) return;
+    this._reacting = true;
+    try {
+      const cpu = this.cpuPoint(pd.p), ui = cpu ? this.autoUI() : this.fxUI(pd.p);
+      const tf = pd.ctx && pd.ctx.target && g.findH(pd.ctx.target);
+      const who = pd.ev === "down" && pd.ctx.down ? pd.ctx.down.name : tf ? g.top(tf.h).name : "";
+      const what = t("react_" + pd.ev) + (who ? `（${who}）` : "");
+      const labels = pd.opts.map(o => `${o.kind === "sp" ? "SP" : "★"} ${o.name}（${t("holopower")}-${o.cost}）`);
+      const ans = await ui.ask(`${g.P(pd.p).name}：${what}\n${t("reactAsk")}`, [...labels, t("reactNo")]);
+      const k = labels.indexOf(ans);
+      if (k >= 0) {
+        const r = g.reactUse(pd.opts[k].kind);
+        if (r.ok !== false) {
+          const steps = compile(r.body).steps;
+          await this.runEffect(`${pd.opts[k].kind === "sp" ? "SP" : "★"} ${r.name}`, r.body, Object.assign({ pi: r.pi }, r.ctx || {}), steps.some(st => st.t !== "manual") ? steps : undefined);
+        }
+      }
+      const r2 = g.reactFinish();
+      if (this._afterReact && r2 && r2.resumed === "arts") { const fn = this._afterReact; this._afterReact = null; await fn(r2); }
+    } catch (e) { console.error(e); }
+    finally { this._reacting = false; }
+    this.render();
+  }
   /** 推しステージスキルなど、エンジンが「選ぶ処理」を頼んできた効果を順に処理する */
   async drainFx() {
     const g = this.g;
@@ -652,9 +681,13 @@ export class BoardView {
     const r = g.arts(hid, i, tgt, ctx.artsPlus || 0, { declared: true });
     g._quiet = false;
     if (r.ok === false) { this.app.toast("✕ " + t(r.err)); return this.render(); }
-    this.artsToast(a, r);
-    this.render();
-    if (post.length && g.s.step !== "over") await this.runEffect(label, null, Object.assign(ctx, { down: r.down, dealt: r.dmg ? r.dmg.total : 0 }), post);
+    const after = async r1 => {
+      this.artsToast(a, r1);
+      this.render();
+      if (post.length && g.s.step !== "over") await this.runEffect(label, null, Object.assign(ctx, { down: r1.down, dealt: r1.dmg ? r1.dmg.total : 0 }), post);
+    };
+    if (r.deferred) { this._afterReact = after; return this.render(); }
+    await after(r);
   }
   artsToast(a, r) {
     if (!r || r.ok === false || !r.dmg) return;
@@ -964,6 +997,7 @@ export class BoardView {
     const turn = pd ? pd.p === this.cpu : g.s.active === this.cpu;
     if (!turn) return;
     if (this.fx) return;
+    if (pd && pd.kind === "react") { if (!this._reacting) this.cpuTimer = setTimeout(() => this.handleReact(), 450); return; }
     this.cpuTimer = setTimeout(async () => {
       if (!this.g || this.g !== g || this.fx) return;
       // CPU が進めなくなったときの見張り：何も変わらなければ、ステップを進める
