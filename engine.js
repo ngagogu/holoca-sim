@@ -4,7 +4,7 @@
 // アーツ（エールの色・特攻）・ダメージ・ダウン・ライフ・勝敗。
 // カードごとの効果テキストは自動処理しない（手動操作 m* で反映する）。
 
-import { passiveBonus, passiveMods, triggered, abilityTexts, artsRules, condCheck } from "./effects.js";
+import { passiveBonus, passiveMods, triggered, abilityTexts, artsRules, condCheck, parseFilter } from "./effects.js";
 
 const HIST_MAX = 400;   // 巻き戻せる操作の数
 
@@ -901,7 +901,7 @@ export class Game {
     if (dmods.capArts && total >= dmods.capArts && !noCut) total = 0;
     if (total !== dm.total) dm.total = total;
     this.log("arts", this.P(f.pi).name, this.top(f.h).name, a.name, this.top(g.h).name, dm.total, dm.tokkou);
-    const down = this._damage(g.h, dm.total, { byArts: true });
+    const down = this._damage(g.h, dm.total, { byArts: true, attacker: f.h });
     this._trigger(f.h, "arts");
     if (down) this._trigger(f.h, "kill");
     return this.ok({ dmg: dm, down, text: a.text });
@@ -945,7 +945,17 @@ export class Game {
     this._trigger(h, "down", { sources, pos: f0 && f0.pos, ctx: { downCards, downName: d.name } });
     this._removeHFromStage(h, "archive");
     if (opt.noLife) { this._checkWin(); return; }
-    const loss = d.lifeLoss || 1;
+    let loss = d.lifeLoss || 1;
+    // 「このターンの間、…がダウンさせた時、相手のライフ-1／デッキを引く」
+    const att = opt.attacker;
+    if (att && att.owner !== pi) for (const m of this.s.mods) {
+      if (!m.downMod || m.turn !== this.s.turn || m.pi !== att.owner) continue;
+      if (m.center && !(f0 && f0.pos === "center")) continue;
+      if (m.byArts && !opt.byArts) continue;
+      if (m.hid ? m.hid !== att.hid : !(m.filter && (parseFilter(m.filter) || (() => false))(this.top(att)))) continue;
+      if (m.life) { loss += m.life; this.log("lifeLoss", p.name, m.life); }
+      if (m.draw) { this._draw(m.pi, m.draw); this.log("mDraw", this.P(m.pi).name, m.draw); }
+    }
     for (let i = 0; i < loss; i++) {
       p.lifeLost++;
       if (!p.life.length) break;

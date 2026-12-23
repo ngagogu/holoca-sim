@@ -621,7 +621,7 @@ export class BoardView {
   async useEvent(id) {
     const g = this.g, d = g.def(id), pi = g.s.cards[id].owner;
     if (!(await this.precheckText(d.text, { pi }))) return;
-    this.act(g.useSupport(id), () => this.runEffect(d.name, d.text, { pi, prechecked: true }));
+    this.act(g.useSupport(id), () => this.runEffect(d.name, d.text, { pi, prechecked: true, usingCard: id }));
   }
   async artsFx(hid, i, tgt) {
     const g = this.g, f = g.findH(hid), a = g.top(f.h).arts[i];

@@ -125,6 +125,7 @@ python -m unittest test_parser              # 公式HTMLの読み取り試験
 node --test engine.test.mjs                 # ルール処理・CPU・確率・開封の試験
 node --test effects.test.mjs                # カードテキストの自動処理の試験
 node --test stage.test.mjs                  # 推しステージスキル（全22種）の試験（data/ja/cards.json を使う）
+node --test event.test.mjs                  # イベント（スイカバブル・IDENTIFY -AREA 15-・スイカ割り）の試験
 python fetch_cards.py --only hSD01          # 一部の弾だけ取得
 python -m http.server                       # ローカルで表示（data/ に cards.json が必要）
 ```

@@ -316,6 +316,14 @@ export function compileSentence(raw) {
   // アーツの増減（マイナス）
   m = s.match(/^このアーツ-(\d+)。$/);
   if (m) return { steps: [{ t: "artsPlus", v: -m[1] }] };
+  // このターンの間、（選んだ／その／自分の…）ホロメンがホロメンをダウンさせた時、相手のライフ-N／デッキをN枚引く
+  m = s.match(/^このターンの間、(そのホロメン|選んだホロメン|このホロメン|自分の.+?)が(アーツダメージで)?(?:相手の)?(センター)?ホロメンをダウンさせた時、(?:相手のライフ-(\d+)|自分のデッキを(\d+)枚引く)。$/);
+  if (m) {
+    const who = m[1], st = { t: "downMod", center: !!m[3], byArts: !!m[2], life: +(m[4] || 0), draw: +(m[5] || 0) };
+    if (who === "このホロメン") st.self = true; else if (/^(その|選んだ)ホロメン$/.test(who)) st.chosen = true;
+    else { const ft = who.replace(/^自分の/, ""); if (!parseFilter(ft)) return null; st.filter = ft; }
+    return { steps: [st] };
+  }
   // ライフを直接減らす
   m = s.match(/^相手のライフ-(\d+)。$/);
   if (m) return { steps: [{ t: "lifeLoss", side: "opp", n: +m[1] }] };
@@ -499,7 +507,7 @@ export function compileSentence(raw) {
   if (m) { const f = parseFilter(m[1]); if (f) return { steps: [{ t: "unrest", filter: f, n: +m[2] }] }; }
   m = s.match(/^このターンの間、(.+?)の(アーツ|バトンタッチ)に必要な無色(?:エール)?-(\d+)。$/);
   if (m) { const h = parseHolo(m[1]); if (h) return { steps: [{ t: "costMod", holo: h, kind: m[2] === "アーツ" ? "arts" : "baton", v: +m[3] }] }; }
-  m = s.match(/^自分の手札(\d+)枚をデッキの下に戻す。$/);
+  m = s.match(/^自分の手札(\d+)枚を(?:好きな順で)?デッキの下に戻す。$/);
   if (m) return { steps: [{ t: "handTo", n: +m[1], to: "deckBottom" }] };
   if (/^このアーツは、相手のセンターホロメンしか対象にできない。$/.test(s)) return { steps: [] };   // エンジンが対象を制限する
   // その他よくある型
@@ -675,6 +683,11 @@ function parseCond1(s) {
   if ((m = s.match(/^このホロメンにエールが(\d+)枚以上付いている$/))) { const n = +m[1]; return x => x.selfCheers().length >= n; }
   if ((m = s.match(/^自分のホロパワーが(\d+)枚以上ある$/))) { const n = +m[1]; return x => x.count("holopower") >= n; }
   if ((m = s.match(/^自分のアーカイブに(.+?)が(\d+)枚以上ある$/))) { const f = parseFilter(m[1]); const n = +m[2]; if (f) return x => x.zoneDefs("archive").filter(f).length >= n; }
+  if ((m = s.match(/^自分のアーカイブに(.+?)がある$/))) { const f = parseFilter(m[1]); if (f) return x => x.zoneDefs("archive").some(f); }
+  if ((m = s.match(/^自分の(デッキ|エールデッキ|手札|ホロパワー|アーカイブ)の枚数が(\d+)枚(以上|以下)?$/))) {
+    const z = { デッキ: "deck", エールデッキ: "cheerDeck", 手札: "hand", ホロパワー: "holopower", アーカイブ: "archive" }[m[1]], n = +m[2], op = m[3];
+    return x => { const c = x.count(z); return op === "以上" ? c >= n : op === "以下" ? c <= n : c === n; };
+  }
   if ((m = s.match(/^自分の手札がこのカードを含まずに(\d+)枚以下$/))) { const n = +m[1]; return x => x.count("hand") <= n; }
   if (/^自分が後攻で最初のターン$/.test(s)) return x => x.isSecondFirstTurn();
   if ((m = s.match(/^自分のステージのホロメン全員が(.+?)を持つホロメン$/))) { const t = m[1]; return x => x.stage("me").every(d => (d.tags || []).includes(t)); }
@@ -1140,6 +1153,12 @@ export async function runSteps(g, steps, ctx, ui) {
       }
       case "diceSumIf": { const sum = (ctx.diceAll || []).reduce((a, b) => a + b, 0); if (st.cmp === "以上" ? sum >= st.v : sum <= st.v) await runSteps(g, st.then, ctx, ui); break; }
       case "backTarget": { const hs = await chooseHolo(g, ctx, st.holo, ui, "バックホロメンも対象にできるホロメン"); for (const hid of hs) g.s.mods.push({ hid, val: 0, turn: g.s.turn, backTarget: true, need: st.need }); break; }
+      case "downMod": {   // このターンの間、ダウンさせた時の追加効果（エンジンの _down が見る）
+        const base = { downMod: true, pi, val: 0, turn: g.s.turn, center: st.center, byArts: st.byArts, life: st.life, draw: st.draw };
+        if (st.filter) g.s.mods.push(Object.assign(base, { filter: st.filter }));
+        else { const hs = st.self ? [ctx.hid] : (ctx.chosen || []); for (const hid of hs.filter(Boolean)) g.s.mods.push(Object.assign({}, base, { hid })); }
+        break;
+      }
       case "artsAgain": { const t = st.chosen ? ctx.chosen.find(x => g.findH(x)) : ctx.hid; if (t) g.s.mods.push({ hid: t, val: 0, turn: g.s.turn, again: true }); break; }
       case "archiveTo": {
         const P = g.P(pi);
@@ -1714,7 +1733,7 @@ function condApi(g, ctx) {
     hasName: (d, n) => d.name === n || (d.extra || "").includes("〈" + n + "〉"),
     selfCheers: () => { const f = ctx.hid && g.findH(ctx.hid); return f ? f.h.cheers.map(id => g.cheerColor(id)) : []; },
     count: z => g.P(pi)[z].length,
-    zoneDefs: z => g.P(pi)[z].map(id => g.def(id)),
+    zoneDefs: z => g.P(pi)[z].filter(id => id !== ctx.usingCard).map(id => g.def(id)),   // 使っている途中のサポートは数えない
     isSecondFirstTurn: () => pi !== g.s.first && g.P(pi).turns <= 1,
     g, ctx, pi,
   };

@@ -1,0 +1,91 @@
+// イベント（サポート）の自動処理の確認：公開中のカードデータ（data/ja/cards.json）で盤面を作り、スキルが働くかを確かめる
+// 実行：node --test stage.test.mjs
+import fs from "fs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Game } from "./engine.js";
+import { compile, runSteps } from "./effects.js";
+const file = new URL("./data/ja/cards.json", import.meta.url);
+const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { cards: [] };
+const byNo = new Map(data.cards.map(c => [c.no, c]));
+const db = { get: no => byNo.get(no) };
+const H = (name, pred = () => true) => { const c = data.cards.find(c => c.type === "holomem" && c.name === name && pred(c)); if (!c) throw new Error("no holomem " + name); return c.no; };
+const S = (pred) => { const c = data.cards.find(c => c.type === "support" && pred(c)); if (!c) throw new Error("no support"); return c.no; };
+const CH = col => data.cards.find(c => c.type === "cheer" && c.color.includes(col)).no;
+const FILL = data.cards.length ? H("ときのそら", c => c.bloom === "Debut") : null;
+function mk(oshiNo, extra = {}, oppOshi = "hBP09-001", oppExtra = {}) {
+  const main0 = Object.assign({}, extra); let n = Object.values(main0).reduce((a, b) => a + b, 0); main0[FILL] = (main0[FILL] || 0) + 50 - n;
+  const main1 = Object.assign({}, oppExtra); let n1 = Object.values(main1).reduce((a, b) => a + b, 0); main1[FILL] = (main1[FILL] || 0) + 50 - n1;
+  const g = new Game(db, [{ oshi: oshiNo, main: main0, cheer: { [CH("white")]: 4, [CH("red")]: 4, [CH("blue")]: 3, [CH("purple")]: 3, [CH("green")]: 3, [CH("yellow")]: 3 } }, { oshi: oppOshi, main: main1, cheer: { [CH("white")]: 20 } }], { first: 0, seed: 7, strict: true });
+  g.start();
+  // 配置の前まで進める（ゲーム開始前のスキルはここでは働かない）
+  g.s.pending = []; g.s.step = "main"; g.s.turn = 5; g.s.active = 0; g.P(0).turns = 3; g.P(1).turns = 2;
+  for (const q of [0, 1]) { const P = g.P(q); for (const h of g.allH(q)) { P.hand.push(...h.cards); } P.center = null; P.collab = null; P.back = []; }
+  return g;
+}
+function put(g, pi, no, pos, bloomFrom) {
+  const P = g.P(pi);
+  let id = [...P.hand, ...P.deck].find(x => g.def(x).no === no);
+  if (!id) throw new Error("card not in deck " + no);
+  for (const z of ["hand", "deck"]) { const i = P[z].indexOf(id); if (i >= 0) P[z].splice(i, 1); }
+  P.hand.push(id);
+  const r = g.mPlaceH(id, pos); if (r && r.ok === false) throw new Error("place " + r.err);
+  const h = pos === "back" ? P.back[P.back.length - 1] : P[pos];
+  h.entered = 1;
+  return h;
+}
+const cheer = (g, pi, h, col, n = 1) => { const P = g.P(pi); for (let k = 0; k < n; k++) { const i = P.cheerDeck.findIndex(id => g.cheerColor(id) === col); h.cheers.push(P.cheerDeck.splice(i, 1)[0]); } };
+const results = [];
+async function T(name, fn) {
+  test("イベント " + name, { skip: !data.cards.length && "data/ja/cards.json がありません" }, async () => { const r = await fn(); assert.equal(r, true, String(r)); });
+}
+const ui = { chooseCards: async (t, ids, min, max, sel) => (sel || ids).slice(0, Math.max(min, 1)), chooseHolos: async (t, ids, n) => ids.slice(0, n), ask: async (q, o) => o[0], manual: async () => {}, toast: async () => {} };
+
+
+const prep = (g, no) => { const P = g.P(0); const id = [...P.hand, ...P.deck].find(x => g.def(x).no === no); for (const z of ["hand", "deck"]) { const i = P[z].indexOf(id); if (i >= 0) P[z].splice(i, 1); } P.hand.push(id); return id; };
+const play = async (g, no) => { const id = prep(g, no);
+  const r = g.useSupport(id); if (r.ok === false) throw new Error("support " + r.err); await runSteps(g, compile(g.def(id).text).steps, { pi: 0, prechecked: true, usingCard: id }, ui); return id; };
+const SUIKA = "hBP09-098", AREA = "hBP06-095";
+const otherLimited = () => data.cards.find(c => c.type === "support" && c.limited && c.no !== SUIKA).no;
+
+// スイカバブル：アーカイブにほかのLIMITEDが無ければ4枚引くだけ
+await T("hBP09-098 スイカバブル（LIMITEDなし）", async () => {
+  const g = mk("hBP09-001", { [SUIKA]: 1 }); put(g, 0, FILL, "center");
+  prep(g, SUIKA); const n0 = g.P(0).hand.length; await play(g, SUIKA);
+  return g.P(0).hand.length === n0 - 1 + 4 || `hand ${n0} -> ${g.P(0).hand.length}`;
+});
+// スイカバブル：アーカイブにLIMITEDがあれば、引いた後に手札4枚をデッキの下へ
+await T("hBP09-098 スイカバブル（LIMITEDあり）", async () => {
+  const lim = otherLimited();
+  const g = mk("hBP09-001", { [SUIKA]: 1, [lim]: 1 }); put(g, 0, FILL, "center");
+  const P = g.P(0), lid = [...P.hand, ...P.deck].find(x => g.def(x).no === lim); for (const z of ["hand", "deck"]) { const i = P[z].indexOf(lid); if (i >= 0) P[z].splice(i, 1); } P.archive.push(lid);
+  prep(g, SUIKA); const n0 = P.hand.length; await play(g, SUIKA);
+  const bottom = P.deck.slice(-4);
+  return (P.hand.length === n0 - 1 && bottom.length === 4) || `hand ${n0} -> ${P.hand.length}`;
+});
+// IDENTIFY -AREA 15-：エールデッキ0枚なら、#ID1期生がセンターをダウンさせた時に相手のライフ-1が追加
+for (const empty of [true, false]) await T(`hBP06-095 AREA 15（エールデッキ${empty ? "0枚" : "あり"}）`, async () => {
+  const id1 = data.cards.find(c => c.type === "holomem" && (c.tags || []).includes("#ID1期生") && c.bloom === "Debut" && (c.arts || []).some(a => a.cost.length <= 1)).no;
+  const g = mk("hBP09-001", { [AREA]: 1, [id1]: 8 }); const me = put(g, 0, id1, "center");
+  const opp = put(g, 1, FILL, "center"); put(g, 1, FILL, "back");
+  cheer(g, 0, me, "white", 2); if (empty) g.P(0).cheerDeck = [];
+  prep(g, AREA); const n0 = g.P(0).hand.length; await play(g, AREA);
+  const got = g.P(0).hand.length - (n0 - 1);
+  opp.dmg = g.hpOf(opp) - 1; g.s.step = "performance";
+  const ai = g.top(me).arts.findIndex(a => g.canArts(me.hid, g.top(me).arts.indexOf(a), opp.hid).ok);
+  const life0 = g.P(1).life.length; const r = g.arts(me.hid, ai, opp.hid);
+  const lost = life0 - g.P(1).life.length;
+  return (got >= 1 && r.down && lost === (empty ? 2 : 1)) || `got ${got} down ${r.down} lost ${lost} ${r.err || ""}`;
+});
+// スイカ割り：選んだ2ndがアーツでダウンさせたら2枚引く
+await T("hEB01-028 スイカ割り", async () => {
+  const s2 = data.cards.find(c => c.type === "holomem" && c.bloom === "2nd" && (c.arts || []).some(a => a.cost.length <= 2)).no;
+  const g = mk("hBP09-001", { "hEB01-028": 1, [s2]: 2 }); const me = put(g, 0, s2, "center");
+  const opp = put(g, 1, FILL, "center"); put(g, 1, FILL, "back");
+  cheer(g, 0, me, "white", 3); cheer(g, 0, me, "red", 3); cheer(g, 0, me, "blue", 2); cheer(g, 0, me, "green", 2); cheer(g, 0, me, "purple", 2); cheer(g, 0, me, "yellow", 2);
+  await play(g, "hEB01-028");
+  opp.dmg = g.hpOf(opp) - 1; g.s.step = "performance";
+  const ai = g.top(me).arts.findIndex((a, i) => g.canArts(me.hid, i, opp.hid).ok);
+  const n0 = g.P(0).hand.length; const r = g.arts(me.hid, ai, opp.hid);
+  return (r.down && g.P(0).hand.length === n0 + 2) || `down ${r.down} hand ${n0}->${g.P(0).hand.length} ${r.err || ""} ai ${ai}`;
+});
