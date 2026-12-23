@@ -128,3 +128,24 @@ await T("hBP10-052 らでんのギフト（ホロパワーから手札へ）", a
   g.s.active = 1; g.mMove(ids[1], "archive", 0); const theirs = P.archive.includes(ids[1]);
   return (mine && theirs) || `mine ${mine} theirs ${theirs}`;
 });
+// hBP10-052 らでんのアーツ：先に特殊ダメージで相手のバックをダウンさせても、アーツのダメージは与える
+await T("hBP10-052 らでんのアーツ（特殊ダメージのあとにアーツダメージ）", async () => {
+  const bunka = data.cards.filter(c => c.type === "support" && (c.tags || []).includes("#文化")).map(c => c.no);
+  const raOshi = data.cards.find(c => c.type === "oshi" && c.name === "儒烏風亭らでん").no;
+  const ex = { "hBP10-052": 2, [bunka[0]]: 3, [bunka[1] || bunka[0]]: bunka[1] ? 2 : 4 };
+  const big = data.cards.find(c => c.type === "holomem" && c.bloom === "1st" && c.hp >= 200).no, small = data.cards.find(c => c.type === "holomem" && c.bloom === "1st" && c.hp <= 100).no;
+  const g = mk(raOshi, ex, "hBP09-001", { [big]: 2, [small]: 2 }); g.s.step = "performance";
+  const P = g.P(0); for (const id of [...P.hand, ...P.deck].filter(x => (g.def(x).tags || []).includes("#文化"))) { for (const z of ["hand", "deck"]) { const i = P[z].indexOf(id); if (i >= 0) P[z].splice(i, 1); } P.archive.push(id); }
+  for (let k = 0; k < 3; k++) P.holopower.push(P.deck.shift());
+  const ra = put(g, 0, "hBP10-052", "center"); cheer(g, 0, ra, "blue", 2); cheer(g, 0, ra, "white", 2);
+  const oc = put(g, 1, big, "center");
+  const ob = put(g, 1, small, "back"); put(g, 1, FILL, "back");
+  const a = g.top(ra).arts[0];
+  const { splitArts } = await import("./effects.js");
+  const { pre } = splitArts(compile(a.text).steps);
+  const ui2 = Object.assign({}, ui, { chooseHolos: async (t, ids, n) => [ob.hid, oc.hid].filter(h => ids.includes(h)).slice(0, n) });
+  const ctx = await runSteps(g, pre, { pi: 0, hid: ra.hid, target: oc.hid, artsPlus: 0 }, ui2);
+  const dmg0 = oc.dmg; const backDown = !g.findH(ob.hid);
+  const r = g.arts(ra.hid, 0, oc.hid, ctx.artsPlus || 0, { declared: true });
+  return (backDown && r.ok !== false && oc.dmg > dmg0) || `backDown ${backDown} arts ${r.err || "ok"} dmg ${dmg0}->${oc.dmg}`;
+});

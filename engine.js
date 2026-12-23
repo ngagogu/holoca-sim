@@ -786,7 +786,9 @@ export class Game {
 
     }
     if (!this.s.strict) return this.ok();
-    if (this.s.pending.length || f.pi !== this.s.active || this.s.step !== "performance") return this.err("e_phase");
+    // 宣言済みのアーツ：先に処理した効果（特殊ダメージなど）で相手のライフが減り、相手がエールを付ける待ちになっていても、アーツのダメージは与える
+    const pend = opt.declared ? this.s.pending.filter(pd => pd.p === f.pi) : this.s.pending;
+    if (pend.length || f.pi !== this.s.active || this.s.step !== "performance") return this.err("e_phase");
     if (f.pos === "back") return this.err("e_target");
     if (f.h.rest) return this.err("e_rest");
     const rules = artsRules(this, f.pi, hid, a);
