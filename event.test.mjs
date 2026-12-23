@@ -149,3 +149,36 @@ await T("hBP10-052 らでんのアーツ（特殊ダメージのあとにアー�
   const r = g.arts(ra.hid, 0, oc.hid, ctx.artsPlus || 0, { declared: true });
   return (backDown && r.ok !== false && oc.dmg > dmg0) || `backDown ${backDown} arts ${r.err || "ok"} dmg ${dmg0}->${oc.dmg}`;
 });
+// きっかけで働く能力（追加分）：エールが付いた・手札から付けた・バトンタッチでバックへ・Bloomレベルが上がった・1回にN以上のアーツダメージ
+const trig = g => (g.s.fxQueue || []).map(x => x.label);
+await T("きっかけ：ファンが付いたホロメンにエールが付いた（hBP03-113）", () => {
+  const risu = H("アユンダ・リス", c => c.bloom === "Debut");
+  const g = mk("hBP09-001", { [risu]: 2, "hBP03-113": 1 }); const h = put(g, 0, risu, "center");
+  const fan = [...g.P(0).hand, ...g.P(0).deck].find(x => g.def(x).no === "hBP03-113"); g.mMove(fan, { hid: h.hid, as: "support" });
+  g.s.fxQueue = []; g.mCheerTop(0, h.hid); return trig(g).some(l => /Risuners/.test(l)) || trig(g).join(",");
+});
+await T("きっかけ：ツールを手札から付けた（hBP02-088 森カリオペの鎌）", () => {
+  const cal = H("森カリオペ", c => c.bloom === "1st");
+  const g = mk("hBP09-001", { [cal]: 2, "hBP02-088": 1 }); const h = put(g, 0, cal, "center");
+  const tool = [...g.P(0).hand, ...g.P(0).deck].find(x => g.def(x).no === "hBP02-088"); const P = g.P(0); for (const z of ["hand", "deck"]) { const i = P[z].indexOf(tool); if (i >= 0) P[z].splice(i, 1); } P.hand.push(tool);
+  g.s.fxQueue = []; const r = g.useSupport(tool, h.hid); return (r.ok !== false && trig(g).some(l => /鎌/.test(l))) || `${r.err} ${trig(g).join(",")}`;
+});
+await T("きっかけ：バトンタッチしてバックへ（hBP06-084 AIこより）", () => {
+  const g = mk("hBP09-001", { "hBP06-084": 2 }); const c = put(g, 0, "hBP06-084", "center"); const b = put(g, 0, FILL, "back");
+  cheer(g, 0, c, "white", 2); g.s.fxQueue = []; const r = g.baton(b.hid); return (r.ok !== false && trig(g).length === 1) || `${r.err} ${trig(g).join(",")}`;
+});
+await T("きっかけ：Bloomレベルが上がった（hBP08-104 けはい）", () => {
+  const d = H("水宮枢", c => c.bloom === "Debut"), f = H("水宮枢", c => c.bloom === "1st");
+  const g = mk("hBP09-001", { [d]: 2, [f]: 2, "hBP08-104": 1 }); const h = put(g, 0, d, "center"); h.entered = 1;
+  const tool = [...g.P(0).hand, ...g.P(0).deck].find(x => g.def(x).no === "hBP08-104"); g.mMove(tool, { hid: h.hid, as: "support" });
+  const P = g.P(0); const fid = [...P.hand, ...P.deck].find(x => g.def(x).no === f); for (const z of ["hand", "deck"]) { const i = P[z].indexOf(fid); if (i >= 0) P[z].splice(i, 1); } P.hand.push(fid);
+  g.s.fxQueue = []; const r = g.bloom(fid, h.hid); return (r.ok !== false && trig(g).some(l => /けはい/.test(l))) || `${r.err} ${trig(g).join(",")}`;
+});
+await T("きっかけ：1回に40以上のアーツダメージ（hBP09-008）", () => {
+  const atk = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.arts || []).some(a => a.dmg >= 40 && a.cost.length <= 1)).no;
+  const g = mk("hBP09-001", { "hBP09-008": 2 }, "hBP09-001", { [atk]: 2 });
+  g.s.active = 1; g.s.step = "performance"; const a = put(g, 1, atk, "center"); cheer(g, 1, a, "white", 2);
+  const sb = put(g, 0, "hBP09-008", "center"); put(g, 0, FILL, "back"); sb.dmg = 0;
+  g.s.fxQueue = []; g.s.strict = false; const ai = g.top(a).arts.findIndex(x => x.dmg >= 40); g.arts(a.hid, ai, sb.hid);
+  return trig(g).length >= 1 || "no trigger";
+});

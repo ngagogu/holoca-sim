@@ -217,6 +217,8 @@ export function compileSentence(raw) {
   // 「〜することで、〜」：コストを払って効果（払わなくてもよい）
   m = s.match(/^(.+?)(?:する)?ことで、(.+)$/);
   if (m) { const cost = parseCost(m[1]); const rest = compileSentence(m[2]); if (cost && rest) return { steps: [{ t: "optCost", cost, text: m[1], then: rest.steps }] }; }
+  // 「Aなら、Bできる:C」「Aの時、Bに戻せる:C」：条件は全体にかかる
+  { const cm = s.match(/^([^:、]+?)(?:なら|の時|時)、([^:]+?(?:できる|られる|せる|れる|ける):.+)$/); if (cm) { const c = parseCond(cm[1]); const r = c && compileSentence(cm[2]); if (r) return { steps: [{ t: "if", cond: c, text: cm[1], then: r.steps }] }; } }
   // 任意のコスト「…できる:…」「…付け替えられる:…」
   m = s.match(/^(.+?)(?:できる|られる):(.+)$/);
   if (!m) {
@@ -226,7 +228,7 @@ export function compileSentence(raw) {
       const cost = parseCost(m2[1]), rest = compileSentence(m2[2]);
       if (cost && rest) return { steps: [{ t: "optCost", cost, text: m2[1], then: rest.steps }] };
       const act = compileSentence(m2[1] + ({ 戻: "す", 送: "る", 引: "く", 付け替え: "る" }[m2[1].match(/(戻|送|引|付け替え)$/)[1]]) + "。");
-      if (act && rest) return { steps: [{ t: "optCost", cost: null, text: m2[1], then: [...act.steps, ...rest.steps] }] };
+      if (act && rest) return { steps: [{ t: "optCost", cost: null, text: m2[1], costN: act.steps.length, then: [...act.steps, ...rest.steps] }] };
       return null;
     }
   }
@@ -1149,6 +1151,15 @@ export async function runSteps(g, steps, ctx, ui) {
         const yes = await ui.ask(q, ["はい", "いいえ"]);
         if (yes !== "はい") break;
         if (st.cost) { const paid = await pay(g, ctx, st.cost, ui); ctx.paid = paid; if (paid === 0) break; }
+        if (st.costN) {
+          // 「…を戻せる:…」の「戻す」部分をコストとして先に行う。何も動かせなかったら、続きの効果は行わない
+          const fp = () => JSON.stringify([0, 1].map(q => { if (q !== pi && q !== opp) return 0; const P = g.P(q); if (!P) return 0; return [P.hand.length, P.deck.length, P.archive.length, P.holopower.length, P.cheerDeck.length, ...g.allH(q).map(h => h.cards.length + ":" + h.cheers.length + ":" + h.support.length)]; }));
+          const before = fp();
+          await runSteps(g, st.then.slice(0, st.costN), ctx, ui);
+          if (ctx.stopped || fp() === before) { await ui.toast(`支払えなかったので、続きの効果は行いません：${st.text}`); break; }
+          await runSteps(g, st.then.slice(st.costN), ctx, ui);
+          break;
+        }
         await runSteps(g, st.then, ctx, ui);
         break;
       }
@@ -1370,7 +1381,7 @@ export async function runSteps(g, steps, ctx, ui) {
         if (!pool.length) break;
         const ids = await ui.chooseCards(`ステージのエールを${st.n}枚選ぶ`, pool, Math.min(st.n, pool.length), Math.min(st.n, pool.length));
         for (const id of ids) g.mMove(id, st.to, pi);
-        ctx.paid = ids.length;
+        ctx.paid = ids.length; ctx.moved = ids;
         break;
       }
       case "swapChosen": {
@@ -2112,10 +2123,15 @@ export function triggered(g, h, ev, info = {}) {
   const out = [];
   const EV = {
     down: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)がダウンした時、/,
-    damaged: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が(?:相手から)?ダメージを受けた時、/,
+    damaged: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が(?:1回に(?<n>\d+)以上の)?(?:相手から)?(?<arts>アーツ)?ダメージを受けた時、/,
+    batonBack: /^このホロメンがバトンタッチしてバックポジションに移動した時、/,
+    toCollab: /^このホロメンがコラボポジションに移動した時、/,
+    levelUp: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)のBloomレベルが上がった時、/,
+    cheered: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)にエールが付いた時、/,
+    attached: /^この(?:ファン|マスコット|ツール)を(?:ホロメンに)?(?<from>手札かアーカイブ|手札)から(?:(?<lv>1st以上の)?〈(?<who>[^〉]+)〉に)?付けた時、/,
     collab: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)がコラボした時、/,
     bloom: /^(?:この(?:ファン|マスコット|ツール)が付いているホロメン)がBloomした時、/,
-    arts: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が(?:(センター|コラボ)ポジションで)?アーツを使った時、/,
+    arts: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が(?:(?<pos>センター|コラボ)ポジションで)?アーツを使った時、/,
     kill: /^(?:このホロメン|この(?:ファン|マスコット|ツール)が付いているホロメン)が相手のホロメンをダウンさせた時、/,
   }[ev];
   if (!EV) return out;
@@ -2133,7 +2149,16 @@ export function triggered(g, h, ev, info = {}) {
       if (!m) continue;
       if (turnCond === "相手" && !theirTurn) continue;
       if (turnCond === "自分" && theirTurn) continue;
-      if (m[1] && POS_JA[m[1]] !== pos) continue;
+      const gr = m.groups || {};
+      if (gr.pos && POS_JA[gr.pos] !== pos) continue;
+      if (ev === "damaged" && ((gr.arts && !info.byArts) || (gr.n && !(info.n >= +gr.n)))) continue;
+      if (ev === "attached") {
+        if (gr.from === "手札" && info.zone !== "hand") continue;
+        if (gr.from === "手札かアーカイブ" && !["hand", "archive"].includes(info.zone)) continue;
+        const top = g.top(h);
+        if (gr.who && !(top.name === gr.who || (top.extra || "").includes("〈" + gr.who + "〉"))) continue;
+        if (gr.lv && !["1st", "2nd"].includes(top.bloom)) continue;
+      }
       // 回数の制限（ターンに1回など）
       const once = ss[i].match(/^\[(ターン|ゲーム)に(\d+)回\]/);
       if (once) {

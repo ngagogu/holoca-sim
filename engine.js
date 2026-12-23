@@ -329,6 +329,7 @@ export class Game {
         if (!f || f.pi !== pd.p) return this.err("e_target");
         f.h.cheers.push(pd.card);
         this.s.pending.shift();
+        this._trigger(f.h, "cheered");
         this.log(pd.kind, p.name, this.s.cards[pd.card].no, this.top(f.h).name);
         if (pd.kind === "cheer") {
           this.s.step = "main";
@@ -838,9 +839,11 @@ export class Game {
     const from = this.top(f.h).name;
     const P0 = this.P(f.pi);
     if (P0.rebloom && P0.rebloom.turn === this.s.turn && this.s.step === "performance") P0.rebloom = null;   // マリンのもう1回は1度だけ
+    const LV = { Debut: 0, Spot: 0, "1st": 1, "2nd": 2 }, lv0 = LV[this.top(f.h).bloom] ?? 0;
     f.h.cards.push(id); f.h.bloomed = this.s.turn;
     const d = this.def(id);
     this._trigger(f.h, "bloom");
+    if ((LV[d.bloom] ?? 0) > lv0) this._trigger(f.h, "levelUp");
     this.log("bloom", this.P(f.pi).name, from, d.name, d.bloom);
     return this.ok({ hid, effects: (d.keywords || []).filter(k => k.kind === "bloom") });
   }
@@ -854,6 +857,7 @@ export class Game {
     this.log("collab", p.name, this.top(f.h).name);
     this._stage("collab", f.pi, { h: f.h });
     this._trigger(f.h, "collab");
+    this._trigger(f.h, "toCollab");
     return this.ok({ hid, effects: (this.top(f.h).keywords || []).filter(k => k.kind === "collab") });
   }
   baton(hid, payIds) {
@@ -871,6 +875,7 @@ export class Game {
     p.batonTurn = this.s.turn;
     this.log("baton", p.name, this.top(c).name, this.top(f.h).name, pay.length);
     this._stage("baton", f.pi, { h: c });
+    this._trigger(c, "batonBack");
     return this.ok();
   }
   useSupport(id, hid) {
@@ -881,6 +886,7 @@ export class Game {
     if (this.supportNeedsTarget(id)) {
       const f = this.findH(hid); f.h.support.push(id);
       this.log("attach", p.name, d.name, this.top(f.h).name, id);
+      if (d.text) this._trigger(f.h, "attached", { zone: L.zone, sources: [{ src: d.sub, name: d.name, text: d.text, card: d, id }] });
       this._stage("attach", L.pi, { h: f.h, card: id });
     } else {
       p.archive.push(id);
@@ -957,7 +963,7 @@ export class Game {
   _damage(h, n, opt = {}) {
     if (n > 0 && opt.special) { const pm = this.pmods(h); n = pm.immuneSpecial ? 0 : Math.max(0, n - pm.cutSpecial); }
     h.dmg = Math.max(0, h.dmg + n);
-    if (n > 0) this._trigger(h, "damaged");
+    if (n > 0) this._trigger(h, "damaged", { byArts: !!opt.byArts, n });
     if (n > 0 && h.dmg >= this.hpOf(h)) { this._down(h, opt); return true; }
     return false;
   }
@@ -1010,6 +1016,8 @@ export class Game {
         const f = this.findH(dest.hid); if (!f) return this.err("e_target");
         this._detach(id);
         if (dest.as === "cheer") f.h.cheers.push(id); else if (dest.as === "stack") f.h.cards.push(id); else f.h.support.push(id);
+        if (dest.as === "cheer") this._trigger(f.h, "cheered");
+        else if (dest.as !== "stack") { const d = this.def(id); if (d && d.text) this._trigger(f.h, "attached", { zone: L.zone, sources: [{ src: d.sub, name: d.name, text: d.text, card: d, id }] }); }
         this.log("mAttach", this.P(f.pi).name, this.def(id).name, this.top(f.h).name);
         return;
       }
@@ -1120,6 +1128,7 @@ export class Game {
       const p = this.P(pi), f = this.findH(hid);
       if (!p.cheerDeck.length || !f) return this.err("e_target");
       const id = p.cheerDeck.shift(); f.h.cheers.push(id);
+      this._trigger(f.h, "cheered");
       this.log("mAttach", p.name, this.def(id).name, this.top(f.h).name);
     });
   }
