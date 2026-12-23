@@ -1133,3 +1133,8 @@ body:not([data-tab="home"]) { padding-left: 0; }
 /* 下の操作ボタン：ダークモードでも文字がはっきり見えるように */
 .dockbtn { color: var(--accent-fg); }
 .dockbtn.end { background: var(--c-red); color: #fff; }
+
+/* 能力で選んだホロメン：青い太枠と「選択」の札 */
+.hm.picked { outline: 3px solid var(--c-blue); outline-offset: 1px; }
+.hm .pkb { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); z-index: 4; padding: 1px 8px; background: var(--c-blue); color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; border-radius: 0; }
+.fxpk { margin: 2px 0 6px; padding: 4px 8px; border-left: 5px solid var(--c-blue); background: var(--soft); font-size: 13px; }

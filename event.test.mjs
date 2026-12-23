@@ -89,3 +89,42 @@ await T("hEB01-028 スイカ割り", async () => {
   const n0 = g.P(0).hand.length; const r = g.arts(me.hid, ai, opp.hid);
   return (r.down && g.P(0).hand.length === n0 + 2) || `down ${r.down} hand ${n0}->${g.P(0).hand.length} ${r.err || ""} ai ${ai}`;
 });
+// フレンドリーパソコン：Debutを2枚出したら手札1枚をデッキの下へ（1枚なら戻さない）
+for (const two of [true, false]) await T(`hBP05-074 フレンドリーパソコン（${two ? 2 : 1}枚出す）`, async () => {
+  const ex = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && /何枚でも入れられる/.test(c.extra || "")).no;
+  const g = mk("hBP09-001", { "hBP05-074": 1, [ex]: 6 }); put(g, 0, FILL, "center");
+  const ui2 = Object.assign({}, ui, { chooseCards: async (t, ids, min, max, sel) => /選ぶ（デッキ）/.test(t) ? (sel || ids).slice(0, two ? 2 : 1) : (sel || ids).slice(0, Math.max(min, 1)) });
+  const id = prep(g, "hBP05-074"); const P = g.P(0); const n0 = P.hand.length, b0 = P.back.length;
+  const r = g.useSupport(id); if (r.ok === false) return "support " + r.err;
+  await runSteps(g, compile(g.def(id).text).steps, { pi: 0, prechecked: true, usingCard: id }, ui2);
+  const placed = P.back.length - b0, handDiff = n0 - 1 - P.hand.length;
+  return (placed === (two ? 2 : 1) && handDiff === (two ? 1 : 0)) || `placed ${placed} handDiff ${handDiff}`;
+});
+// hBP09-062 ムーナ：ギフトの特殊ダメージでダウンさせても、またギフトが働く（ターンの制限なし）
+await T("hBP09-062 ムーナのギフト（続けて働く）", async () => {
+  const id1 = data.cards.filter(c => c.type === "holomem" && (c.tags || []).includes("#ID1期生") && c.bloom === "Debut" && c.no !== "hBP09-062").map(c => c.no);
+  const ex = { "hBP09-062": 2 }; id1.slice(0, 4).forEach(n => ex[n] = 2);
+  const g = mk("hBP09-001", ex); g.s.step = "performance";
+  const mo = put(g, 0, "hBP09-062", "center"); for (const n of id1.slice(0, 4)) put(g, 0, n, "back");
+  cheer(g, 0, mo, "blue", 3); g.s.strict = false;
+  const oc = put(g, 1, FILL, "center"); const ob = [put(g, 1, FILL, "back"), put(g, 1, FILL, "back"), put(g, 1, FILL, "back")];
+  oc.dmg = g.hpOf(oc) - 1; ob.forEach(h => h.dmg = g.hpOf(h) - 10);
+  const r = g.arts(mo.hid, 0, oc.hid); if (!r.down) return "arts " + (r.err || "no down");
+  let runs = 0; while (g.s.fxQueue && g.s.fxQueue.length && runs < 10) { const it = g.s.fxQueue.shift(); runs++; await runSteps(g, compile(it.text).steps, Object.assign({ pi: it.p, hid: it.hid }, it.ctx || {}), ui); }
+  return (runs === 4 && g.allH(1).length === 0) || `runs ${runs} left ${g.allH(1).length}`;
+});
+// 条件の自動判定（「条件を満たしていますか」と聞かない）
+await T("条件の自動判定（スイカバブル・フレンドリーパソコン・じゃんけん）", async () => {
+  const walk = arr => (arr || []).every(st => (!["if", "require"].includes(st.t) || st.cond) && walk(st.then) && walk(st.branches));
+  const bad = ["hBP09-098", "hBP05-074", "hSD20-013", "hBP07-095", "hBP06-095", "hBP10-089"].filter(no => !walk(compile(db.get(no).text).steps));
+  return bad.length === 0 || bad.join(",");
+});
+// hBP10-052 儒烏風亭らでんのギフト：自分のターンにホロパワーからアーカイブに置かれたら手札に加える
+await T("hBP10-052 らでんのギフト（ホロパワーから手札へ）", async () => {
+  const g = mk("hBP09-001", { "hBP10-052": 2 }); const P = g.P(0);
+  const ids = [...P.hand, ...P.deck].filter(x => g.def(x).no === "hBP10-052");
+  for (const id of ids) { for (const z of ["hand", "deck"]) { const i = P[z].indexOf(id); if (i >= 0) P[z].splice(i, 1); } P.holopower.unshift(id); }
+  g.mMove(ids[0], "archive", 0); const mine = P.hand.includes(ids[0]);
+  g.s.active = 1; g.mMove(ids[1], "archive", 0); const theirs = P.archive.includes(ids[1]);
+  return (mine && theirs) || `mine ${mine} theirs ${theirs}`;
+});

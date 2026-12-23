@@ -158,6 +158,19 @@ export class Game {
     }
     return null;
   }
+  /** このターンの記録（「このターンにエールがアーカイブされていた」「デッキから3枚以上アーカイブしていた」などの条件用） */
+  _stat(pi, k, n = 1) { const P = this.P(pi); if (!P.ts || P.ts.turn !== this.s.turn) P.ts = { turn: this.s.turn }; P.ts[k] = (P.ts[k] || 0) + n; }
+  turnStat(pi, k) { const P = this.P(pi); return P.ts && P.ts.turn === this.s.turn ? P.ts[k] || 0 : 0; }
+  /** ホロパワーからアーカイブに置かれた時に働くギフト（hBP10-052 儒烏風亭らでん「自分のターンで、このホロメンがホロパワーからアーカイブに置かれた時、このホロメンを自分の手札に加える」） */
+  _fromHolopower(id, pi) {
+    if (this.s.active !== pi) return;
+    const d = this.def(id);
+    const k = (d.keywords || []).find(k => k.kind === "gift" && /^(?:自分のターンで、)?このホロメンがホロパワーからアーカイブに置かれた時、このホロメンを自分の手札に加える。?$/.test(String(k.text).trim()));
+    if (!k) return;
+    const p = this.P(pi), i = p.archive.indexOf(id); if (i < 0) return;
+    p.archive.splice(i, 1); p.hand.push(id);
+    this.log("trig", p.name, `${k.name}（${d.name}：アーカイブから手札へ）`);
+  }
   _detach(id) {
     const L = this.locate(id);
     if (!L) return null;
@@ -187,6 +200,7 @@ export class Game {
     if (p.collab === h) p.collab = null;
     p.back = p.back.filter(x => x !== h);
     for (const id of h.cards) this._put(id, pi, dest);
+    if (h.cheers.length) this._stat(pi, "cheerArchived", h.cheers.length);
     for (const id of [...h.cheers, ...h.support]) p.archive.push(id);
     h.cards = []; h.cheers = []; h.support = [];
   }
@@ -419,6 +433,13 @@ export class Game {
         }
         return true;
       });
+      // 予約した効果：「次の（自分／相手）のパフォーマンスステップが開始する時」
+      for (const d of this.s.delayed || []) {
+        if (d.done || d.forPi !== pi || (d.turn === this.s.turn && d.inPerf)) continue;
+        d.done = true;
+        (this.s.fxQueue = this.s.fxQueue || []).push({ label: d.label, text: null, delayId: d.id, p: d.p, hid: d.ctx.hid, ctx: { chosen: d.ctx.chosen } });
+        this.log("trig", this.P(d.p).name, d.label);
+      }
     }
     return this.ok();
   }
@@ -810,7 +831,8 @@ export class Game {
   bloom(id, hid) {
     const r = this.canBloom(id, hid); if (!r.ok) return r;
     this.snapshot();
-    const f = this.findH(hid); this._detach(id);
+    const f = this.findH(hid); const L0 = this._detach(id);
+    if (L0 && L0.zone === "archive") this._stat(f.pi, "bloomFromArchive");
     const from = this.top(f.h).name;
     const P0 = this.P(f.pi);
     if (P0.rebloom && P0.rebloom.turn === this.s.turn && this.s.step === "performance") P0.rebloom = null;   // マリンのもう1回は1度だけ
@@ -841,6 +863,7 @@ export class Game {
     this.snapshot();
     const c = p.center;
     for (const id of pay) { c.cheers.splice(c.cheers.indexOf(id), 1); p.archive.push(id); }
+    if (pay.length) this._stat(f.pi, "cheerArchived", pay.length);
     this._setPos(f.pi, c, "back");
     this._setPos(f.pi, f.h, "center");
     p.batonTurn = this.s.turn;
@@ -870,6 +893,7 @@ export class Game {
     const p = this.P(pi);
     const paid = [];
     for (let i = 0; i < r.cost && p.holopower.length; i++) { const id = p.holopower.shift(); p.archive.push(id); paid.push(id); }   // 新しく置かれたもの（先頭）から
+    for (const id of paid) this._fromHolopower(id, pi);
     if (kind === "sp") p.spUsed = true; else p.oshiTurn = this.s.turn;
     this.log("oshi", p.name, r.sk.name, r.cost);
     return this.ok({ text: r.sk.text, name: r.sk.name, paid });
@@ -943,6 +967,8 @@ export class Game {
     const sources = abilityTexts(this, h);
     const downCards = [...h.cards, ...h.support];
     this._trigger(h, "down", { sources, pos: f0 && f0.pos, ctx: { downCards, downName: d.name } });
+    // 能力の特殊ダメージでダウンさせた時も「このホロメンが相手のホロメンをダウンさせた時」が働く（アーツは arts() で扱う）
+    if (opt.attacker && !opt.byArts && opt.attacker.owner !== pi && this.findH(opt.attacker.hid)) this._trigger(opt.attacker, "kill");
     this._removeHFromStage(h, "archive");
     if (opt.noLife) { this._checkWin(); return; }
     let loss = d.lifeLoss || 1;
@@ -987,6 +1013,9 @@ export class Game {
       }
       const owner = pi ?? this.s.cards[id].owner;
       this._detach(id); this._put(id, owner, dest);
+      if (dest === "archive" && L.zone === "cheer") this._stat(L.pi, "cheerArchived");
+      if (dest === "archive" && L.zone === "deck") this._stat(L.pi, "deckArchived");
+      if (dest === "archive" && L.zone === "holopower") this._fromHolopower(id, L.pi);
       this.log("mMove", this.P(owner).name, this.def(id).name, dest);
     });
   }
@@ -1060,6 +1089,7 @@ export class Game {
     return this._m(() => {
       const f = this.findH(hid); if (!f) return this.err("e_target");
       const p = this.P(f.pi), d = this.top(f.h), cards = f.h.cards.slice();
+      if (f.h.cheers.length) this._stat(f.pi, "cheerArchived", f.h.cheers.length);
       for (const id of [...f.h.cheers, ...f.h.support]) p.archive.push(id);
       f.h.cheers = []; f.h.support = [];
       f.h.cards = [];

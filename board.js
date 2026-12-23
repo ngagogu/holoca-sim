@@ -4,7 +4,7 @@ import { esc, cardImgHTML, colorDots, COLOR_HEX } from "./data.js";
 import { savedDecks, count, validateDeck } from "./deck.js";
 import { Game } from "./engine.js";
 import { runCpu } from "./ai.js";
-import { compile, runSteps, precheck, splitArts } from "./effects.js";
+import { compile, runSteps, precheck, splitArts, delayedSteps } from "./effects.js";
 
 /** 推しステージスキルで起きたことを文にする（holopower+10 → ホロパワー+10 など） */
 function stageWhat(w, l) {
@@ -326,7 +326,12 @@ export class BoardView {
     const pendCand = pd && owner === pd.p && (this.cpu === null || pd.p !== this.cpu) && (pd.kind === "cheer" || pd.kind === "lifeCheer" || (pd.kind === "center" && g.P(owner).back.includes(h)));
     const cand = (this.pick && this.pick.cands.has("h:" + h.hid)) || pendCand ? " cand" : "";
     const mods = g.s.mods.filter(m => m.hid === h.hid && m.turn === g.s.turn).reduce((s, m) => s + m.val, 0);
-    return `<div class="hm${h.rest ? " rest" : ""}${cand}" data-kind="h" data-hid="${h.hid}">
+    // 能力で選んだホロメン：枠と「選んだ」の札（効果の処理中と、終わってしばらくの間）
+    const pk = this.pickedNow();
+    const pki = pk ? pk.hids.indexOf(h.hid) : -1;
+    const picked = pki >= 0 ? ` picked` : "";
+    const pkTag = pki >= 0 ? `<span class="pkb" title="${esc(pk.label)}">${esc(t("fxPicked"))}${pk.hids.length > 1 ? pki + 1 : ""}</span>` : "";
+    return `<div class="hm${h.rest ? " rest" : ""}${cand}${picked}" data-kind="h" data-hid="${h.hid}">${pkTag}
       ${this.cimg(h.cards.at(-1))}
       ${h.cards.length > 1 ? `<span class="stack">×${h.cards.length}</span>` : ""}
       <span class="hpb${h.dmg ? " dmg" : ""}">${hp - h.dmg}/${hp}</span>
@@ -336,6 +341,8 @@ export class BoardView {
     </div>`;
   }
 
+  /** 能力で選んだホロメン（効果の処理中、または終わってから5秒） */
+  pickedNow() { const p = this.picked; if (!p || !p.hids.length) return null; if (p.until && Date.now() > p.until) { this.picked = null; return null; } return p; }
   /** 盤面のカードの画像（持ち主のデッキで選んだレアリティ） */
   cimg(id) { const c = this.g.s.cards[id]; return cardImgHTML(this.app.db, c.no, { art: (this.g.P(c.owner) || {}).art }); }
   detailHTML(no) {
@@ -593,7 +600,10 @@ export class BoardView {
     this.closeMenu(); this.render();
     try { ctx = await runSteps(g, prog.steps, ctx, cpu ? this.autoUI() : this.fxUI(ctx.pi)); }
     catch (e) { console.error(e); this.app.toast("✕ " + e.message); }
-    finally { g._quiet = false; this.fx = null; this.fxManual = null; this.pick = null; }
+    finally {
+      g._quiet = false; this.fx = null; this.fxManual = null; this.pick = null;
+      if (this.picked && !this.picked.until) { this.picked.until = Date.now() + 5000; setTimeout(() => { if (this.pickedNow() === null) this.render(); }, 5100); }
+    }
     this.render();
     return ctx;
   }
@@ -605,6 +615,7 @@ export class BoardView {
     try {
       while (g.s.fxQueue && g.s.fxQueue.length && g.s.step !== "over") {
         const it = g.s.fxQueue.shift();
+        if (it.delayId) { const st = delayedSteps(it.delayId); if (st) await this.runEffect("◆ " + it.label, null, Object.assign({ pi: it.p, hid: it.hid }, it.ctx || {}), st); continue; }
         await this.runEffect("◆ " + it.label, it.text, Object.assign({ pi: it.p, hid: it.hid }, it.ctx || {}));
       }
     } finally { this._draining = false; }
@@ -632,7 +643,8 @@ export class BoardView {
     const { pre, post } = splitArts(compile(a.text).steps);
     g.snapshot();                         // アーツと効果をまとめて1回で巻き戻せるように
     const label = `${t("a_arts")}「${a.name}」`;
-    let ctx = { pi: f.pi, hid, target: tgt, artsPlus: 0 };
+    const tf0 = tgt && g.findH(tgt);
+    let ctx = { pi: f.pi, hid, target: tgt, targetPos: tf0 ? tf0.pos : null, artsPlus: 0 };
     if (pre.length) ctx = await this.runEffect(label, null, ctx, pre);
     if (g.s.step === "over" || !g.findH(hid)) return this.render();
     if (tgt && !g.findH(tgt)) { this.app.toast(t("fxTargetGone")); return this.render(); }
@@ -642,7 +654,7 @@ export class BoardView {
     if (r.ok === false) { this.app.toast("✕ " + t(r.err)); return this.render(); }
     this.artsToast(a, r);
     this.render();
-    if (post.length && g.s.step !== "over") await this.runEffect(label, null, Object.assign(ctx, { down: r.down }), post);
+    if (post.length && g.s.step !== "over") await this.runEffect(label, null, Object.assign(ctx, { down: r.down, dealt: r.dmg ? r.dmg.total : 0 }), post);
   }
   artsToast(a, r) {
     if (!r || r.ok === false || !r.dmg) return;
@@ -694,7 +706,9 @@ export class BoardView {
       const onClose = () => { if (!dlg.open) finish(def()); };
       this.app.modal(html, body => { dlg.addEventListener("close", onClose); bind(body, finish); });
     });
-    const head = title => `<h3 class="fxh">${esc(title)}</h3>${this.fx ? `<p class="small muted">${esc(this.fx.label)}</p>` : ""}`;
+    const posName = { center: t("center"), collab: t("collab"), back: t("back") };
+    const pickedLine = () => { const pk = this.pickedNow(); if (!pk) return ""; const names = pk.hids.map(h => g.findH(h)).filter(Boolean).map(f => `<b>${esc(g.top(f.h).name)}</b>（${esc(posName[f.pos] || "")}）`); return names.length ? `<p class="fxpk">${esc(t("fxPickedToast"))}：${names.join("、")}</p>` : ""; };
+    const head = title => `<h3 class="fxh">${esc(title)}</h3>${this.fx ? `<p class="small muted">${esc(this.fx.label)}</p>` : ""}${pickedLine()}`;
     return {
       chooseCards: (title, ids, min, max, selectable) => {
         if (!ids.length || max <= 0) return Promise.resolve([]);
@@ -722,7 +736,14 @@ export class BoardView {
         const next = () => {
           const left = hids.filter(h => !got.includes(h) && g.findH(h));
           if (got.length >= n || !left.length) { this.render(); return res(got); }
-          this.pick = { label: `${title}${n > 1 ? `（${got.length + 1}/${n}）` : ""}`, cands: new Set(left.map(h => "h:" + h)), onPick: hid => { got.push(hid); next(); }, onCancel: () => res(got) };
+          this.pick = { label: `${title}${n > 1 ? `（${got.length + 1}/${n}）` : ""}`, cands: new Set(left.map(h => "h:" + h)), onPick: hid => {
+            got.push(hid);
+            if (!this.picked || this.picked.fx !== this.fx) this.picked = { fx: this.fx, label: title, hids: [] };
+            if (!this.picked.hids.includes(hid)) this.picked.hids.push(hid);
+            this.picked.label = title;
+            const f = g.findH(hid); if (f) this.app.toast(`${t("fxPickedToast")}：${g.top(f.h).name}`, 2200);
+            next();
+          }, onCancel: () => res(got) };
           this.render();
         };
         next();
