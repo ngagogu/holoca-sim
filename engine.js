@@ -143,7 +143,7 @@ export class Game {
     let items = [];
     try { items = triggered(this, h, ev, extra); } catch { items = []; }
     for (const it of items) {
-      (this.s.fxQueue = this.s.fxQueue || []).push(Object.assign(it, { ctx: extra.ctx || {} }));
+      (this.s.fxQueue = this.s.fxQueue || []).push(Object.assign(it, { ctx: Object.assign({}, extra.ctx || {}, it.srcId ? { srcId: it.srcId } : {}) }));
       this.log("trig", this.P(it.p).name, it.label);
     }
   }
@@ -224,6 +224,7 @@ export class Game {
     else if (dest === "cheerDeckTop") p.cheerDeck.unshift(id);
     else if (dest === "cheerDeckBottom") p.cheerDeck.push(id);
     else if (dest === "life") p.life.unshift(id);
+    else if (dest === "holopowerBottom") p.holopower.push(id);
     else p.archive.push(id);
   }
   isFirstTurnOf(pi) { return this.P(pi).turns <= 1; }
@@ -563,6 +564,8 @@ export class Game {
     if (this.s.mods.some(x => x.costFree && x.hid === h.hid && x.turn === this.s.turn)) return [];
     const down = this.s.mods.filter(x => x.costDown && x.kind === "arts" && x.hid === h.hid && x.turn === this.s.turn).reduce((n, x) => n + x.costDown, 0);
     for (let k = 0; k < down; k++) { const i = cost.indexOf("any"); if (i >= 0) cost.splice(i, 1); }
+    // 「このターンの間、このホロメンのアーツに必要な赤-2」（色の指定あり）
+    for (const x of this.s.mods.filter(x => x.costDownColor && x.hid === h.hid && x.turn === this.s.turn)) for (let k = 0; k < x.costDownColor.n; k++) { const i = cost.indexOf(x.costDownColor.c); if (i >= 0) cost.splice(i, 1); }
     // 「このゲームの間、自分の〈X〉全員のアーツに必要な無色-N」
     for (const gm of this.s.gameMods || []) {
       if (gm.pi !== pi) continue;
@@ -712,9 +715,23 @@ export class Game {
         return true;
       });
       if (extra) return [c, extra];
+      // 「このホロメンに付いている青エールすべては、紫エールとしても扱う」（ギフト）
+      for (const k of this.top(L.h).keywords || []) { const mm = String(k.text).normalize("NFKC").match(/このホロメンに付いている(白|緑|赤|青|紫|黄)エールすべては、(白|緑|赤|青|紫|黄)エールとしても扱う/); const CJ = { 白: "white", 緑: "green", 赤: "red", 青: "blue", 紫: "purple", 黄: "yellow" }; if (mm && CJ[mm[1]] === c) return [c, CJ[mm[2]]]; }
     }
+    // 「このファンを赤エールとしても扱う」（アーツのエールとして数える）
+    const sc = this.supAsCheer(id); if (sc) return [sc];
     return [c];
   }
+  /** アーツを使う時、エールとしても扱うファン・マスコット（扱える色。扱えなければ null） */
+  supAsCheer(id) {
+    const d = this.def(id); if (!d || d.type !== "support" || !d.text) return null;
+    const mm = String(d.text).normalize("NFKC").match(/この(?:ファン|マスコット)が付いているホロメンがアーツを使う時、(?:自分の推しホロメンが〈([^〉]+)〉なら、)?この(?:ファン|マスコット)を(白|緑|赤|青|紫|黄)エールとしても扱う/);
+    if (!mm) return null;
+    const L = this.locate(id); if (!L || !L.h) return null;
+    if (mm[1] && !this.hasName(this.def(this.P(L.pi).oshi), mm[1])) return null;
+    return { 白: "white", 緑: "green", 赤: "red", 青: "blue", 紫: "purple", 黄: "yellow" }[mm[2]];
+  }
+  artsPool(h) { return [...h.cheers, ...h.support.filter(id => this.supAsCheer(id))]; }
   payable(cheerIds, cost) { return !!this.autoPay(cheerIds, cost); }
   /** 支払いに使うエールを自動で選ぶ（色指定を先に、◇は残りから。2色として扱えるエールは後回し） */
   autoPay(cheerIds, cost) {
@@ -823,7 +840,7 @@ export class Game {
       if (!towa && !textAgain && !modAgain) return this.err("e_used");
     }
     // アーツを使うと決めた時点で必要なエールを確かめる（その後の効果のコストでエールが減っても、そのアーツは使える）
-    if (!opt.declared && !this.payable(f.h.cheers, this.artsCost(f.pi, f.h, a))) return this.err("e_cheerCost");
+    if (!opt.declared && !this.payable(this.artsPool(f.h), this.artsCost(f.pi, f.h, a))) return this.err("e_cheerCost");
     return this.ok();
   }
   artsDamage(hid, i, targetHid, bonus = 0) {
@@ -1091,8 +1108,23 @@ export class Game {
       return true;
     });
   }
+  /** 「相手のメインステップの間、このホロメンのHPは相手の能力で減らず、変動しない」 */
+  _hpLocked(h, owner) {
+    if (this.s.step !== "main" || this.s.active === owner) return false;
+    const f = this.findH(h.hid); if (!f) return false;
+    const RE = /^(?:\[(センター|コラボ)ポジション限定\])?相手のメインステップの間、(このホロメン|このツールが付いているホロメン|自分のセンターホロメンの〈([^〉]+)〉|自分のお休みしている〈([^〉]+)〉)のHPは相手の能力で減らず/;
+    const PJ = { センター: "center", コラボ: "collab" };
+    for (const k of this.top(h).keywords || []) { const m = String(k.text).normalize("NFKC").replace(/^■/, "").match(RE); if (m && m[2] === "このホロメン" && (!m[1] || PJ[m[1]] === f.pos)) return true; }
+    for (const id of h.support) { const m = String(this.def(id).text || "").normalize("NFKC").split(/\n+/).map(x => x.replace(/^■/, "")).map(x => x.match(RE)).find(Boolean); if (m && m[2] === "このツールが付いているホロメン") return true; }
+    for (const o of this.allH(owner)) { const fo = this.findH(o.hid);
+      for (const k of this.top(o).keywords || []) { const m = String(k.text).normalize("NFKC").match(RE); if (!m || (m[1] && PJ[m[1]] !== fo.pos)) continue;
+        if (m[3] && f.pos === "center" && this.hasName(this.top(h), m[3])) return true;
+        if (m[4] && h.rest && this.hasName(this.top(h), m[4])) return true; } }
+    return false;
+  }
   _damage(h, n, opt = {}) {
     if (n > 0 && opt.special) { const pm = this.pmods(h); n = pm.immuneSpecial ? 0 : Math.max(0, n - pm.cutSpecial); }
+    if (n > 0 && !opt.byArts && this._hpLocked(h, h.owner)) { this.log("hpLocked", this.P(h.owner).name, this.top(h).name); n = 0; }
     h.dmg = Math.max(0, h.dmg + n);
     if (n > 0) this._trigger(h, "damaged", { byArts: !!opt.byArts, n });
     if (n > 0) this._triggerAll("anyDamaged", { subjectH: h, subjectOwner: h.owner, subjectHid: h.hid, byArts: !!opt.byArts, ctx: { chosen: [h.hid] } });

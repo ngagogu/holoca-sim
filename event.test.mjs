@@ -280,3 +280,33 @@ for (const hp of [10, 9]) await T(`hBP09-022 わためいとの楽園（ホロ�
   g.s.turn++; const after = parseFilter("2ndホロメン")(g.top(o));
   return (is2nd === (hp >= 10) && isDebut && !after) || `2nd ${is2nd} debut ${isDebut} nextTurn ${after}`;
 });
+// 追加で読めるようになった文
+await T("X1枚につき：お互いのステージのエール1枚につき1枚引く（hSD12-008 の後半）", async () => {
+  const g = mk("hBP09-001", {}); const a = put(g, 0, FILL, "center"), b = put(g, 1, FILL, "center"); cheer(g, 0, a, "white", 2); cheer(g, 1, b, "white", 1);
+  const n0 = g.P(0).hand.length; await runSteps(g, compile("お互いのステージのエール1枚につき、自分のデッキを1枚引く。").steps, { pi: 0 }, ui);
+  return g.P(0).hand.length === n0 + 3 || `${n0}->${g.P(0).hand.length}`;
+});
+await T("[マスコットとファン]を好きな枚数選び、1人に付ける（hBP07-002）", async () => {
+  const mas = data.cards.find(c => c.type === "support" && c.sub === "mascot").no, fan = data.cards.find(c => c.type === "support" && c.sub === "fan").no;
+  const g = mk("hBP09-001", { [mas]: 1, [fan]: 1 }); const h = put(g, 0, FILL, "center"); const P = g.P(0);
+  for (const id of [...P.hand, ...P.deck].filter(x => [mas, fan].includes(g.def(x).no))) { for (const z of ["hand", "deck"]) { const i = P[z].indexOf(id); if (i >= 0) P[z].splice(i, 1); } P.archive.push(id); }
+  const ui2 = Object.assign({}, ui, { chooseCards: async (t, ids, min, max) => ids.slice(0, max) });
+  await runSteps(g, compile("自分のアーカイブの[マスコットとファン]を好きな枚数選び、自分のホロメン1人に付ける。").steps, { pi: 0 }, ui2);
+  return h.support.length === 2 || `support ${h.support.length}`;
+});
+await T("ファンを赤エールとしても扱う（hBP01-126）", () => {
+  const red = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.arts || []).some(a => a.cost.length === 1 && a.cost[0] === "red")).no;
+  const g = mk("hBP09-001", { [red]: 2, "hBP01-126": 1 }); g.s.step = "performance";
+  const h = put(g, 0, red, "center"); const o = put(g, 1, FILL, "center");
+  const ai = g.top(h).arts.findIndex(a => a.cost.length === 1 && a.cost[0] === "red");
+  const before = g.canArts(h.hid, ai, o.hid).ok;
+  const fan = [...g.P(0).hand, ...g.P(0).deck].find(x => g.def(x).no === "hBP01-126"); g.mMove(fan, { hid: h.hid, as: "support" });
+  const after = g.canArts(h.hid, ai, o.hid).ok;
+  return (!before && after) || `before ${before} after ${after}`;
+});
+await T("相手のメインステップの間、HPは相手の能力で減らない（hBP04-024）", () => {
+  const no = "hBP04-024"; const g = mk("hBP09-001", { [no]: 2 }); const h = put(g, 0, no, "center");
+  g.s.active = 1; g.s.step = "main"; g.mDamage(h.hid, 50, { special: true }); const locked = h.dmg === 0;
+  g.s.step = "performance"; g.mDamage(h.hid, 50, { special: true }); const normal = h.dmg === 50;
+  return (locked && normal) || `locked ${locked} normal ${normal}`;
+});
