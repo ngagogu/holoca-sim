@@ -2058,7 +2058,7 @@ export async function runSteps(g, steps, ctx, ui) {
               break; }
             if ((g.s.specialImmune || []).some(x => x.pi === tf.pi && x.turn === g.s.turn)) { await ui.toast(`${g.top(tf.h).name} は特殊ダメージを受けません`); continue; }
           }
-          g.mDamage(hid, v + add, { noLife, special: true, attacker: src && tf && tf.pi !== src.pi ? src.h : undefined });   // このホロメンの能力で相手をダウンさせた時の能力（ギフトなど）も働く
+          g.mDamage(hid, v + add, { noLife, special: true, multi: hs.filter(Boolean).length > 1, attacker: src && tf && tf.pi !== src.pi ? src.h : undefined });   // 対象が2人以上なら「相手のホロメン1人に特殊ダメージを与えた時」は使えない（公式Q&A）   // このホロメンの能力で相手をダウンさせた時の能力（ギフトなど）も働く
         }
         break;
       }

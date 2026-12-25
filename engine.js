@@ -288,8 +288,7 @@ export class Game {
         this.s.pending.shift();
         this.P(pd.p).mullChoice = "forced";
         if (!this._forceMulligan(pd.p)) return;
-        if (this.P(pd.p).mull > 0) this.s.pending.unshift({ kind: "mullReturn", p: pd.p, n: this.P(pd.p).mull });
-        continue;
+        continue;   // 引き直した枚数ぶん手札をデッキの下に戻すのは、ステージにホロメンを置いた後（setup の後）
       }
       break;
     }
@@ -316,7 +315,6 @@ export class Game {
           p.freeMull = true; this._redraw(pd.p); this.log("mullFree", p.name);
           if (!this._forceMulligan(pd.p)) return this.ok();
         }
-        if (p.mull > 0) this.s.pending.unshift({ kind: "mullReturn", p: pd.p, n: p.mull });
         return this.ok();
       }
       case "mullReturn": {
@@ -340,6 +338,8 @@ export class Game {
         p.back = back.map(id => this._newH(id, pd.p));
         p.ready = true;
         this.s.pending.shift(); this.log("setup", p.name, 1 + back.length);
+        // マリガン（Debut が無い引き直し）をした枚数ぶん、ホロメンを置いた後に手札をデッキの下に戻す
+        if (p.mull > 0 && p.hand.length) this.s.pending.unshift({ kind: "mullReturn", p: pd.p, n: Math.min(p.mull, p.hand.length) });
         return this.ok();
       }
       case "cheer": case "lifeCheer": {
@@ -1264,7 +1264,7 @@ export class Game {
     if (n > 0) this._trigger(h, "damaged", { byArts: !!opt.byArts, n });
     if (n > 0) this._triggerAll("anyDamaged", { subjectH: h, subjectOwner: h.owner, subjectHid: h.hid, byArts: !!opt.byArts, ctx: { chosen: [h.hid] } });
     if (n > 0 && opt.special && opt.attacker && opt.attacker.owner !== h.owner && this.findH(opt.attacker.hid)) this._trigger(opt.attacker, "specialDealt", { n });
-    if (n > 0 && opt.special && h.owner !== this.s.active && !opt.noReact) this._offerReact(this.s.active, "special", { key: h.hid + "|" + this.s.log.length, ctx: { chosen: [h.hid] } });
+    if (n > 0 && opt.special && h.owner !== this.s.active && !opt.noReact && !opt.multi) this._offerReact(this.s.active, "special", { key: h.hid + "|" + this.s.log.length, ctx: { chosen: [h.hid] } });
     if (n > 0 && h.dmg >= this.hpOf(h)) { this._down(h, opt); return true; }
     return false;
   }

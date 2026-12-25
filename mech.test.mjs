@@ -176,3 +176,14 @@ await T("ホロックスロット：同じBloomレベル3枚でライフ-1／サ
   const ok2 = P2.hand.includes(sid);
   return (ok1 && ok2) || `slot ${ok1} puipui ${ok2}`;
 });
+await T("満月の輝き：特殊ダメージの対象が2人なら使えない／1人なら使える（hBP09-060）", async () => {
+  const sp = "相手のセンターホロメンとコラボホロメンに特殊ダメージ10を与える。";
+  const hp = g => { const P = g.P(0); for (let k = 0; k < 3; k++) P.holopower.push(P.deck.shift()); };
+  const g = mk("hBP06-006", {}); put(g, 0, FILL, "center"); put(g, 1, FILL, "center"); put(g, 1, FILL, "collab"); g.s.active = 0; hp(g);
+  await runSteps(g, compile(sp).steps, { pi: 0 }, ui);
+  const two = g.s.pending.some(p => p.kind === "react");
+  const g2 = mk("hBP06-006", {}); put(g2, 0, FILL, "center"); put(g2, 1, FILL, "center"); g2.s.active = 0; hp(g2);
+  await runSteps(g2, compile(sp).steps, { pi: 0 }, ui);
+  const one = g2.s.pending.some(p => p.kind === "react");
+  return (!two && one) || `two ${two} one ${one}`;
+});

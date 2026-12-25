@@ -53,21 +53,26 @@ test("準備：ライフ・手札・配置", () => {
   assert.equal(g.P(0).center.cheers.length, 1);
 });
 
-test("強制マリガン：Debut が来るまで引き直し、回数分をデッキ下へ", () => {
+test("強制マリガン：Debut が来るまで引き直し、ホロメンを置いた後に回数分をデッキ下へ", () => {
   const noDebut = { name: "x", oshi: "T-001", main: { "T-002": 1, "T-007": 49 }, cheer: { "T-009": 20 } };
   let found = false;
   for (let seed = 1; seed < 400 && !found; seed++) {
     const g = new Game(db, [noDebut], { seed });
     g.start();
+    if (!(g.P(0).mull > 0)) continue;
+    // まずステージにホロメンを置く（戻すのはその後）
+    assert.equal(g.s.pending[0].kind, "setup");
+    const c = g.P(0).hand.find(id => g.def(id).bloom === "Debut");
+    assert.ok(g.resolve({ center: c, back: [] }).ok);
     const pd = g.s.pending[0];
     if (pd && pd.kind === "mullReturn") {
       found = true;
-      assert.ok(g.hasDebut(0));
-      assert.equal(pd.n, g.P(0).mull);
+      assert.ok(g.P(0).center);
+      assert.equal(pd.n, Math.min(g.P(0).mull, g.P(0).hand.length));
       const before = g.P(0).hand.length;
       const ids = g.P(0).hand.filter(id => g.def(id).bloom !== "Debut").slice(0, pd.n);
       assert.ok(g.resolve({ ids }).ok);
-      assert.equal(g.P(0).hand.length, before - pd.n);
+      assert.deepEqual(g.P(0).deck.slice(-pd.n), ids);   // 戻したカードはデッキの下（この後ターンが始まってドローする）
     }
   }
   assert.ok(found);
