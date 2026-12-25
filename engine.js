@@ -394,7 +394,7 @@ export class Game {
         case "resetCenter":
           this._needCenter(pi); s.step = "resetCollab"; break;
         case "resetCollab":
-          if (p.collab) { const h = p.collab; this._setPos(pi, h, "back"); h.rest = true; this.log("collabBack", p.name, this.top(h).name); }
+          if (p.collab) { const h = p.collab; this._setPos(pi, h, "back"); if (!this._noRestReset(pi, h)) h.rest = true; this.log("collabBack", p.name, this.top(h).name); }
           s.step = "draw"; break;
         case "draw":
           if (!p.deck.length) { this._lose(pi, "deck"); return; }
@@ -449,7 +449,7 @@ export class Game {
       this._triggerAll("perfStart", { subjectOwner: pi });
       // 予約した効果：「次の（自分／相手）のパフォーマンスステップが開始する時」
       for (const d of this.s.delayed || []) {
-        if (d.done || d.forPi !== pi || (d.turn === this.s.turn && d.inPerf)) continue;
+        if (d.done || d.at || d.forPi !== pi || (d.turn === this.s.turn && d.inPerf)) continue;
         d.done = true;
         (this.s.fxQueue = this.s.fxQueue || []).push({ label: d.label, text: null, delayId: d.id, p: d.p, hid: d.ctx.hid, ctx: { chosen: d.ctx.chosen } });
         this.log("trig", this.P(d.p).name, d.label);
@@ -462,6 +462,7 @@ export class Game {
     if (!opt.reactDone && this.s.step === "performance" && this.reactOptions(this.s.active, "perfEnd", { key: "pe" }).length) { this.snapshot(); this._offerReact(this.s.active, "perfEnd", { key: "pe" }, { t: "endTurn" }); return this.ok({ deferred: true }); }
     if (!opt.reactDone) this.snapshot();
     if (this.s.step === "performance") this._triggerAll("perfEnd", { subjectOwner: this.s.active });
+    for (const d of this.s.delayed || []) { if (d.done || d.at !== "turnEnd" || d.turn !== this.s.turn) continue; d.done = true; (this.s.fxQueue = this.s.fxQueue || []).push({ label: d.label, text: null, delayId: d.id, p: d.p, hid: d.ctx.hid, ctx: { chosen: d.ctx.chosen } }); }
     this._triggerAll("endStart", { subjectOwner: this.s.active });
     this.s.step = "end"; this._advance();
     return this.ok();
@@ -762,7 +763,7 @@ export class Game {
     const e = this._mainCheck(L.pi); if (e) return this.err(e);
     if (d.limited) {
       if (this.firstPlayerFirstTurn()) return this.err("e_limitedFirst");
-      if (this.P(L.pi).limitedTurn === this.s.turn) return this.err("e_limited");
+      { const P = this.P(L.pi), mx = P.limitedMax && P.limitedMax.turn === this.s.turn ? P.limitedMax.n : 1; if (P.limitedTurn === this.s.turn && (P.limitedCount || 0) >= mx) return this.err("e_limited"); }
     }
     return this.ok();
   }
@@ -916,7 +917,7 @@ export class Game {
     const r = this.canSupport(id, hid); if (!r.ok) return r;
     this.snapshot();
     const L = this._detach(id), p = this.P(L.pi), d = this.def(id);
-    if (d.limited) p.limitedTurn = this.s.turn;
+    if (d.limited) { p.limitedCount = p.limitedTurn === this.s.turn ? (p.limitedCount || 0) + 1 : 1; p.limitedTurn = this.s.turn; }
     if (this.supportNeedsTarget(id)) {
       const f = this.findH(hid); f.h.support.push(id);
       this.log("attach", p.name, d.name, this.top(f.h).name, id);
@@ -1026,8 +1027,21 @@ export class Game {
     if (rs.t === "endTurn") return Object.assign(this.endTurn({ reactDone: true }), { resumed: "endTurn" });
     return this.ok();
   }
+  /** リセットステップでお休みしない（ギフト・このゲームの間の効果） */
+  _noRestReset(pi, h) {
+    const d = this.top(h);
+    for (const k of d.keywords || []) {
+      const t = String(k.text).normalize("NFKC");
+      if (/このホロメンはリセットステップでお休みしない/.test(t)) return true;
+      const m = t.match(/自分のリセットステップで、自分のセンターホロメンが〈([^〉]+)〉の時、このホロメンはバックポジションに移動してもお休みしない/);
+      if (m && this.P(pi).center && this.hasName(this.top(this.P(pi).center), m[1])) return true;
+    }
+    if ((this.s.gameMods || []).some(gm => gm.pi === pi && gm.noRestReset && this.hasName(d, gm.noRestReset))) return true;
+    return false;
+  }
   _lifeLossNow(pi, loss) {
     const p = this.P(pi);
+    if (loss > 0) this._stat(pi, "lifeLost", loss);
     for (let i = 0; i < loss; i++) {
       p.lifeLost++;
       if (!p.life.length) break;
@@ -1112,7 +1126,7 @@ export class Game {
   _hpLocked(h, owner) {
     if (this.s.step !== "main" || this.s.active === owner) return false;
     const f = this.findH(h.hid); if (!f) return false;
-    const RE = /^(?:\[(センター|コラボ)ポジション限定\])?相手のメインステップの間、(このホロメン|このツールが付いているホロメン|自分のセンターホロメンの〈([^〉]+)〉|自分のお休みしている〈([^〉]+)〉)のHPは相手の能力で減らず/;
+    const RE = /^(?:\[(センター|コラボ)ポジション(?:・(?:センター|コラボ)ポジション)?限定\])?相手のメインステップの間、(このホロメン|このツールが付いているホロメン|自分のセンターホロメンの〈([^〉]+)〉|自分のお休みしている〈([^〉]+)〉(?:全員)?)のHPは相手の能力で減らず/;
     const PJ = { センター: "center", コラボ: "collab" };
     for (const k of this.top(h).keywords || []) { const m = String(k.text).normalize("NFKC").replace(/^■/, "").match(RE); if (m && m[2] === "このホロメン" && (!m[1] || PJ[m[1]] === f.pos)) return true; }
     for (const id of h.support) { const m = String(this.def(id).text || "").normalize("NFKC").split(/\n+/).map(x => x.replace(/^■/, "")).map(x => x.match(RE)).find(Boolean); if (m && m[2] === "このツールが付いているホロメン") return true; }

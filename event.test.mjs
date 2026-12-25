@@ -310,3 +310,21 @@ await T("相手のメインステップの間、HPは相手の能力で減らな
   g.s.step = "performance"; g.mDamage(h.hid, 50, { special: true }); const normal = h.dmg === 50;
   return (locked && normal) || `locked ${locked} normal ${normal}`;
 });
+await T("交代してバックに移ったホロメンのHP回復（hSD07-001）", async () => {
+  const g = mk("hBP09-001", {}); const c = put(g, 0, FILL, "center"), b = put(g, 0, FILL, "back"); c.dmg = 50;
+  await runSteps(g, compile("自分のセンターホロメンとお休みしていないバックホロメン1人を交代させる。さらに、バックポジションに移動したホロメンのHP30回復。").steps, { pi: 0 }, ui);
+  return (g.P(0).center === b && c.dmg === 20) || `center ${g.P(0).center === b} dmg ${c.dmg}`;
+});
+await T("相手は、自身のバックホロメンをコラボに移動させる", async () => {
+  const g = mk("hBP09-001", {}); put(g, 0, FILL, "center"); put(g, 1, FILL, "center"); const ob = put(g, 1, FILL, "back");
+  await runSteps(g, compile("相手は、自身のバックホロメン1人をコラボポジションに移動させる(移動はコラボとしては扱わない)。").steps, { pi: 0 }, ui);
+  return g.P(1).collab === ob || "not moved";
+});
+await T("このターンの間、LIMITEDを2枚まで（hBP06-008）", async () => {
+  const lims = data.cards.filter(c => c.type === "support" && c.limited && !/このカードは/.test(c.text)).slice(0, 2).map(c => c.no);
+  const g = mk("hBP09-001", { [lims[0]]: 1, [lims[1]]: 1 }); put(g, 0, FILL, "center"); g.P(0).turns = 3;
+  await runSteps(g, compile("このターンの間、自分が使えるLIMITEDのサポートカードの枚数は2枚になる。").steps, { pi: 0 }, ui);
+  const P = g.P(0); const ids = lims.map(no => prep(g, no));
+  const r1 = g.useSupport(ids[0]), r2 = g.useSupport(ids[1]);
+  return (r1.ok !== false && r2.ok !== false) || `${r1.err} ${r2.err}`;
+});
