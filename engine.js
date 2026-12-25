@@ -914,9 +914,9 @@ export class Game {
     const p = this.P(pi);
     const paid = [];
     for (let i = 0; i < r.cost && p.holopower.length; i++) { const id = p.holopower.shift(); p.archive.push(id); paid.push(id); }   // 新しく置かれたもの（先頭）から
-    for (const id of paid) this._fromHolopower(id, pi);
     if (kind === "sp") p.spUsed = true; else p.oshiTurn = this.s.turn;
-    this.log("oshi", p.name, r.sk.name, r.cost);
+    this.log("oshi", p.name, r.sk.name, r.cost, paid.map(id => this.def(id).name).join("・"));
+    for (const id of paid) this._fromHolopower(id, pi);
     this._triggerAll("oshiUsed", { subjectOwner: pi, kind, skill: r.sk.name });
     return this.ok({ text: r.sk.text, name: r.sk.name, paid });
   }
@@ -986,9 +986,9 @@ export class Game {
     const o = pd.opts.find(x => x.kind === kind); if (!o) return this.err("e_target");
     const p = this.P(pd.p), paid = [];
     for (let i = 0; i < o.cost && p.holopower.length; i++) { const id = p.holopower.shift(); p.archive.push(id); paid.push(id); }
-    for (const id of paid) this._fromHolopower(id, pd.p);
     if (kind === "sp") p.spUsed = true; else p.oshiTurn = this.s.turn;
-    this.log("oshi", p.name, o.name, o.cost);
+    this.log("oshi", p.name, o.name, o.cost, paid.map(id => this.def(id).name).join("・"));
+    for (const id of paid) this._fromHolopower(id, pd.p);
     this._triggerAll("oshiUsed", { subjectOwner: pd.p, kind, skill: o.name });
     pd.used = kind;
     return this.ok({ body: o.body, name: o.name, ctx: pd.ctx, pi: pd.p, paid });
@@ -1104,7 +1104,7 @@ export class Game {
     const sources = abilityTexts(this, h);
     const downCards = [...h.cards, ...h.support];
     const downInfo = { hid: h.hid, stack: [...h.cards], cheers: [...h.cheers], support: [...h.support], pos: f0 && f0.pos, name: d.name };
-    this._trigger(h, "down", { sources, pos: f0 && f0.pos, ctx: { downCards, downName: d.name } });
+    this._trigger(h, "down", { sources, pos: f0 && f0.pos, ctx: { downCards, downName: d.name, down: downInfo } });
     // 能力の特殊ダメージでダウンさせた時も「このホロメンが相手のホロメンをダウンさせた時」が働く（アーツは arts() で扱う）
     if (opt.attacker && !opt.byArts && opt.attacker.owner !== pi && this.findH(opt.attacker.hid)) this._trigger(opt.attacker, "kill", { targetPos: f0 && f0.pos });
     this._removeHFromStage(h, "archive");

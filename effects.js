@@ -166,6 +166,10 @@ export function compileSentence(raw) {
     if ((sm = s.match(/^自分の〈([^〉]+)〉全員が受けるダメージ-(\d+)。$/))) return { steps: [{ t: "takenMod", v: +sm[2], name: sm[1] }] };
     if ((sm = s.match(/^(?:さらに、)?自分の減るライフ-(\d+)。$/))) return { steps: [{ t: "lifeReduce", n: +sm[1] }] };
     if (/^(?:さらに、)?ダウンした1人を選び、そのホロメンを含め重なっているホロメンすべてを手札に戻す。$/.test(s)) return { steps: [{ t: "downStack", all: true }] };
+    // 「このホロメンの黄エール1~2枚を、自分の他の〈角巻わため〉1人に付け替えられる」（ダウンした時はアーカイブに置かれたエールから）
+    if ((sm = s.match(/^このホロメンの(?:(白|緑|赤|青|紫|黄))?エール(\d+)(?:~(\d+))?枚を、?自分の他の(.+?)(?:1人)?に付け替え(る|られる)。$/))) {
+      const h = parseHolo("自分の" + sm[4]); if (h) return { steps: [{ t: "downCheer", color: sm[1] ? COLOR_JA[sm[1]] : null, min: sm[3] ? +sm[2] : +sm[2], n: sm[3] ? +sm[3] : +sm[2], holo: Object.assign({}, h, { n: 1 }), one: true, optional: sm[5] === "られる", self: true }] };
+    }
     if ((sm = s.match(/^自分のダウンしたホロメン1人の(?:(白|緑|赤|青|紫|黄))?エールすべてを、自分の他のホロメンに割り振って付け替える。$/))) return { steps: [{ t: "downCheer", color: sm[1] ? COLOR_JA[sm[1]] : null, n: 99 }] };
     if ((sm = s.match(/^そのホロメンのエール(\d+)枚を自分の他のホロメンに付け替え、そのダウンしたホロメンを含め重なっているホロメンの中から(\d+)枚を手札に戻す。$/))) return { steps: [{ t: "downCheer", color: null, n: +sm[1] }, { t: "downStack", n: +sm[2] }] };
     if ((sm = s.match(/^そのホロメンに付いている(ファン|マスコット|ツール)(\d+)枚を手札に戻す。$/))) return { steps: [{ t: "downSupport", sub: { ファン: "fan", マスコット: "mascot", ツール: "tool" }[sm[1]], n: +sm[2] }] };
@@ -546,6 +550,7 @@ export function compileSentence(raw) {
   m = s.match(/^自分のエールデッキの上から(\d+)枚をアーカイブする。$/);
   if (m) return { steps: [{ t: "cheerTopArchive", n: +m[1] }] };
   if (/^自分の手札すべてをデッキに戻してシャッフルする。$/.test(s)) return { steps: [{ t: "handAllToDeck" }] };
+  if (/^お互いの手札すべてをデッキに戻してシャッフルする。$/.test(s)) return { steps: [{ t: "handAllToDeck", both: true }] };
   m = s.match(/^それぞれのデッキを(\d+)枚引く。$/);
   if (m) return { steps: [{ t: "drawBoth", n: +m[1] }] };
   m = s.match(/^このホロメンのエール(\d+)枚を(.+?)に付け替え(る|られる)。$/);
@@ -1035,6 +1040,14 @@ export function delayedSteps(id) { return DELAYED.get(id) || null; }
 /** 文を手順にする。条件の主語が省かれた文（「サポートカードなら」「4回目のアーツなら」）は、前の条件から補って自動で判定する */
 export function compile(text) {
   const r = compile0(text);
+  // 「Aなら、かわりに、B」（前の文の効果を置き換える。アーツ+の置き換えは別に扱う）
+  if (/なら、かわりに、/.test(normText(String(text || "")))) {
+    const k = r.steps.findIndex((st, i) => i > 0 && st.t === "if" && st.cond && !st.else && !(st.then || []).some(x => x.t === "artsPlus" || x.t === "artsMod" || x.replace) && new RegExp(st.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "なら、かわりに、").test(normText(text)));
+    if (k > 0) { const st = r.steps[k]; r.steps = [Object.assign({}, st, { then: [...st.then, ...r.steps.slice(k + 1)], else: r.steps.slice(0, k) })]; }
+  }
+  { const k = r.steps.findIndex(st => st.t === "manual" && /^.+?なら、かわりに、.+$/.test(normText(st.text)));
+    if (k > 0) { const mm = normText(r.steps[k].text).match(/^(.+?)なら、かわりに、(.+)$/); const c = parseCond(mm[1]); const alt = c && compileSentence(mm[2]);
+      if (alt) r.steps = [{ t: "if", cond: c, text: mm[1], then: [...alt.steps, ...r.steps.slice(k + 1)], else: r.steps.slice(0, k) }]; } }
   let prev = null;
   const walk = arr => { for (const st of arr || []) {
     // 「次の自分（相手）のパフォーマンスステップが開始する時、…」：あとで働く効果として予約する
@@ -1043,10 +1056,10 @@ export function compile(text) {
       if (!st.cond && prev) { const f = elided(prev, normText(st.text)); if (f) { st.cond = f.cond; st.text = f.text; } }
       if (st.cond) prev = st.text;
     }
-    walk(st.then); walk(st.branches); (st.options || []).forEach(o => walk(o.steps));
+    walk(st.then); walk(st.else); walk(st.branches); (st.options || []).forEach(o => walk(o.steps));
   } };
   walk(r.steps);
-  let ask = 0; const cnt = arr => (arr || []).forEach(st => { if ((st.t === "if" || st.t === "require") && !st.cond) ask++; cnt(st.then); cnt(st.branches); (st.options || []).forEach(o => cnt(o.steps)); });
+  let ask = 0; const cnt = arr => (arr || []).forEach(st => { if ((st.t === "if" || st.t === "require") && !st.cond) ask++; cnt(st.then); cnt(st.else); cnt(st.branches); (st.options || []).forEach(o => cnt(o.steps)); });
   cnt(r.steps); r.ask = ask;
   return r;
 }
@@ -1156,6 +1169,7 @@ export async function runSteps(g, steps, ctx, ui) {
       case "if": {
         const ok = st.cond ? st.cond(X) : await askCond(ui, st.text);
         if (ok) await runSteps(g, st.then, ctx, ui);
+        else if (st.else) await runSteps(g, st.else, ctx, ui);
         break;
       }
       case "optCost": {
@@ -1205,11 +1219,22 @@ export async function runSteps(g, steps, ctx, ui) {
         for (const id of pick) g.mMove(id, "hand", pi);
         break;
       }
-      case "downCheer": {   // ダウンしたホロメンのエールを、他のホロメンに付け替える
-        const D = ctx.down; if (!D) break;
-        const P = g.P(pi); let ids = D.cheers.filter(id => P.archive.includes(id) && (!st.color || g.cheerColor(id) === st.color));
-        if (st.n < 99) ids = await ui.chooseCards(`付け替えるエールを${st.n}枚選ぶ`, ids, Math.min(st.n, ids.length), Math.min(st.n, ids.length));
-        for (const id of ids) { const t2 = await chooseHolo(g, ctx, { side: "me", pos: null, n: 1 }, ui, `${g.def(id).name} を付けるホロメン`); if (t2[0]) g.mMove(id, { hid: t2[0], as: "cheer" }); }
+      case "downCheer": {   // ダウンしたホロメン（または、このホロメン）のエールを、他のホロメンに付け替える
+        const D = ctx.down, P = g.P(pi);
+        let pool;
+        if (D) pool = D.cheers.filter(id => P.archive.includes(id));
+        else if (st.self) { const f = ctx.hid && g.findH(ctx.hid); pool = f ? f.h.cheers.slice() : []; }
+        else break;
+        pool = pool.filter(id => !st.color || g.cheerColor(id) === st.color);
+        if (!pool.length) { if (st.optional) await ui.toast("付け替えられるエールがありません"); break; }
+        const selfHid = D ? D.hid : ctx.hid;
+        const holo = Object.assign({ side: "me", pos: null, n: 1 }, st.holo || {}, { exclude: selfHid });
+        if (st.one && !g.allH(pi).some(x => x.hid !== selfHid && (!holo.filter || holo.filter(g.top(x))))) { await ui.toast("付け替え先のホロメンがいません"); break; }
+        if (st.optional) { const y = await ui.ask(`エールを付け替えますか？（${pool.length}枚）`, ["はい", "いいえ"]); if (y !== "はい") break; }
+        let ids = pool;
+        if (st.n < 99) { const mx = Math.min(st.n, pool.length), mn = Math.min(st.min ?? st.n, mx); ids = await ui.chooseCards(`付け替えるエールを選ぶ（${mn === mx ? mx : mn + "～" + mx}枚）`, pool, mn, mx); }
+        if (st.one) { const t2 = await chooseHolo(g, ctx, holo, ui, "エールを付けるホロメン"); if (t2[0]) for (const id of ids) g.mMove(id, { hid: t2[0], as: "cheer" }); }
+        else for (const id of ids) { const t2 = await chooseHolo(g, ctx, holo, ui, `${g.def(id).name} を付けるホロメン`); if (t2[0]) g.mMove(id, { hid: t2[0], as: "cheer" }); }
         break;
       }
       case "downSupport": {
@@ -1601,7 +1626,7 @@ export async function runSteps(g, steps, ctx, ui) {
         break;
       }
       case "cheerTopArchive": for (let i = 0; i < st.n && g.P(pi).cheerDeck.length; i++) g.mMove(g.P(pi).cheerDeck[0], "archive", pi); break;
-      case "handAllToDeck": for (const id of g.P(pi).hand.slice()) g.mMove(id, "deckBottom", pi); g.mShuffle(pi, "deck"); break;
+      case "handAllToDeck": for (const q of st.both && opp !== null ? [pi, opp] : [pi]) { for (const id of g.P(q).hand.slice()) g.mMove(id, "deckBottom", q); g.mShuffle(q, "deck"); } break;
       case "drawBoth": g.mDraw(pi, st.n); if (opp !== null) g.mDraw(opp, st.n); break;
       case "topToRange": {
         const r = await ui.ask(`デッキの上から何枚アーカイブしますか？`, Array.from({ length: st.max - st.min + 1 }, (_, i) => String(st.min + i)));

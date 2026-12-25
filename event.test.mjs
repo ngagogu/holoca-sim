@@ -247,3 +247,25 @@ await T("きっかけ：自分のパフォーマンスステップが開始す�
   const g = mk("hBP09-001", { "hSD11-006": 2 }); put(g, 0, "hSD11-006", "center"); g.s.fxQueue = []; g.endMain();
   return (g.s.fxQueue || []).length >= 1 || "none";
 });
+// ギリわるロボ：ライフ3以下なら、かわりにお互いの手札をデッキに戻して4枚ずつ
+for (const low of [false, true]) await T(`hBP07-094 ギリわるロボ（ライフ${low ? "3以下" : "4以上"}）`, async () => {
+  const g = mk("hBP09-001", { "hBP07-094": 1 }); put(g, 0, FILL, "center"); put(g, 1, FILL, "center");
+  if (low) while (g.P(0).life.length > 3) g.P(0).archive.push(g.P(0).life.shift());
+  const opp0 = g.P(1).hand.slice(); prep(g, "hBP07-094"); await play(g, "hBP07-094");
+  const oppChanged = g.P(1).hand.join() !== opp0.join();
+  return (g.P(0).hand.length === 4 && (low ? oppChanged && g.P(1).hand.length === 4 : !oppChanged)) || `me ${g.P(0).hand.length} opp ${g.P(1).hand.length} changed ${oppChanged}`;
+});
+// わためいと：相手のターンにダウンしたら、黄エール1~2枚を他の〈角巻わため〉へ
+await T("hBP03-112 わためいと（ダウンした時に黄エールを付け替え）", async () => {
+  const wd = H("角巻わため", c => c.bloom === "Debut");
+  const atk = data.cards.find(c => c.type === "holomem" && c.bloom === "Debut" && (c.arts || []).some(a => a.dmg >= 30 && a.cost.length <= 1)).no;
+  const g = mk("hBP09-001", { [wd]: 4, "hBP03-112": 1 }, "hBP09-001", { [atk]: 2 });
+  const w1 = put(g, 0, wd, "center"), w2 = put(g, 0, wd, "back"); cheer(g, 0, w1, "yellow", 2); w1.dmg = g.hpOf(w1) - 1;
+  const fan = [...g.P(0).hand, ...g.P(0).deck].find(x => g.def(x).no === "hBP03-112"); g.mMove(fan, { hid: w1.hid, as: "support" });
+  g.s.active = 1; g.s.step = "performance"; g.s.strict = false; const a = put(g, 1, atk, "center"); cheer(g, 1, a, "white", 2);
+  g.s.fxQueue = []; g.arts(a.hid, g.top(a).arts.findIndex(x => x.dmg >= 30), w1.hid);
+  const it = (g.s.fxQueue || []).find(x => /わためいと/.test(x.label)); if (!it) return "no trigger";
+  const ui2 = Object.assign({}, ui, { chooseCards: async (t, ids, min, max) => ids.slice(0, max) });
+  await runSteps(g, compile(it.text).steps, Object.assign({ pi: it.p, hid: it.hid }, it.ctx || {}), ui2);
+  return w2.cheers.length === 2 || `w2 cheers ${w2.cheers.length}`;
+});

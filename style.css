@@ -1138,3 +1138,29 @@ body:not([data-tab="home"]) { padding-left: 0; }
 .hm.picked { outline: 3px solid var(--c-blue); outline-offset: 1px; }
 .hm .pkb { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); z-index: 4; padding: 1px 8px; background: var(--c-blue); color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; border-radius: 0; }
 .fxpk { margin: 2px 0 6px; padding: 4px 8px; border-left: 5px solid var(--c-blue); background: var(--soft); font-size: 13px; }
+
+/* ホロメンに付いているツール・マスコット・ファン：カードの下に差し込んだ札（種類ごとの色） */
+.hm .sups { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; }
+.hm .sup { display: flex; align-items: center; gap: 3px; min-width: 0; padding: 2px 4px 2px 0; background: var(--pane, #fff); border: 1.5px solid var(--fg); border-left-width: 0; font-size: 10px; line-height: 1.25; cursor: pointer; }
+.hm .sup i { flex: 0 0 auto; font-style: normal; font-weight: 800; font-size: 9px; padding: 1px 4px; color: #fff; background: var(--fg); }
+.hm .sup b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.hm .sup em { flex: 0 0 auto; font-style: normal; font-weight: 800; }
+.hm .sup.s-tool i { background: var(--c-blue); }
+.hm .sup.s-mascot i { background: var(--c-yellow); color: #15172a; }
+.hm .sup.s-fan i { background: var(--c-red); }
+.hm .sup.s-tool { border-color: var(--c-blue); }
+.hm .sup.s-mascot { border-color: var(--c-yellow); }
+.hm .sup.s-fan { border-color: var(--c-red); }
+
+/* 勝敗が付いた後の行き先 */
+.overbtns { display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; margin-left: 6px; }
+.overbtns button { border-radius: 0; font-weight: 800; padding: 6px 12px; }
+.overbtns button.ghost { background: transparent; color: var(--fg); border: 2px solid var(--fg); }
+.overbox .overlist { list-style: none; padding: 0; margin: 6px 0 10px; display: flex; gap: 16px; flex-wrap: wrap; }
+.overask .overbtns { margin-left: 0; width: 100%; }
+.overask .overbtns button { flex: 1 1 140px; }
+@media (max-width: 699px) {
+  .hm .sup { font-size: 9.5px; gap: 2px; }
+  .hm .sup i { font-size: 0; padding: 1px 3px; }
+  .hm .sup i::before { content: attr(data-s); font-size: 9px; }
+}

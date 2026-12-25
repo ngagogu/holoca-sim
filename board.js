@@ -19,7 +19,7 @@ const LOG = {
     lifeCheer: a => `${a[0]}：ライフのエール（${a[1]}）を${a[2]}に`, toCenter: a => `${a[0]}：${a[1]}をセンターへ`, collabBack: a => `${a[0]}：コラボの${a[1]}がバックへ（お休み）`,
     stage: a => `${a[0]}：推しステージスキル「${a[1]}」（${stageWhat(a[2], "ja")}）`, playBack: a => `${a[0]}：${a[1]}をバックに出す`, bloom: a => `${a[0]}：${a[1]}を${a[2]}（${a[3]}）にブルーム`, collab: a => `${a[0]}：${a[1]}がコラボ（ホロパワー+1）`,
     baton: a => `${a[0]}：バトンタッチ ${a[1]}→${a[2]}（エール${a[3]}枚）`, attach: a => `${a[0]}：${a[1]}を${a[2]}に付ける`, support: a => `${a[0]}：${a[1]}を使う`,
-    oshi: a => `${a[0]}：推しスキル「${a[1]}」（ホロパワー-${a[2]}）`, arts: a => `${a[0]}：${a[1]}の「${a[2]}」→ ${a[3]}に${a[4]}ダメージ${a[5] ? `（特攻+${a[5]}）` : ""}`,
+    oshi: a => `${a[0]}：推しスキル「${a[1]}」（ホロパワー${a[2]}枚をアーカイブ${a[3] ? "：" + a[3] : ""}）`, arts: a => `${a[0]}：${a[1]}の「${a[2]}」→ ${a[3]}に${a[4]}ダメージ${a[5] ? `（特攻+${a[5]}）` : ""}`,
     down: a => `${a[0]}：${a[1]}がダウン`, toDeck: a => `${a[0]}：${a[1]}をステージからデッキに戻す`, lifeLoss: a => `${a[0]}：ライフ-${a[1]}`, trig: a => `${a[0]}：「${a[1]}」が働く`, janken: a => `${a[0]}：じゃんけん（自分 ${a[1]}／相手 ${a[2]}）→ ${a[3] ? "勝ち" : "負け"}`, lose: a => `${a[0]}の負け（${{ life: "ライフ0", stage: "ステージにホロメンがいない", deck: "デッキ切れ", mull: "引き直し6回" }[a[1]] || a[1]}）`,
     mDraw: a => `［手動］${a[0]}：${a[1]}枚引く`, mAttach: a => `［手動］${a[0]}：${a[1]}を${a[2]}に付ける`, mMove: a => `［手動］${a[0]}：${a[1]}を${ZN.ja[a[2]] || a[2]}へ`,
     mPlace: a => `［手動］${a[0]}：${a[1]}を${ZN.ja[a[2]] || a[2]}に出す`, mMoveH: a => `［手動］${a[0]}：${a[1]}を${ZN.ja[a[2]] || a[2]}へ移動`, mRemoveH: a => `［手動］${a[0]}：${a[1]}を${ZN.ja[a[2]] || a[2]}へ`,
@@ -33,7 +33,7 @@ const LOG = {
     lifeCheer: a => `${a[0]}: life cheer (${a[1]}) to ${a[2]}`, toCenter: a => `${a[0]}: ${a[1]} to center`, collabBack: a => `${a[0]}: collab ${a[1]} back (rested)`,
     stage: a => `${a[0]}: Oshi Stage Skill "${a[1]}" (${stageWhat(a[2], "en")})`, playBack: a => `${a[0]}: ${a[1]} to back`, bloom: a => `${a[0]}: ${a[1]} bloomed to ${a[2]} (${a[3]})`, collab: a => `${a[0]}: ${a[1]} collabs (holo Power +1)`,
     baton: a => `${a[0]}: baton pass ${a[1]}→${a[2]} (${a[3]} cheer)`, attach: a => `${a[0]}: attached ${a[1]} to ${a[2]}`, support: a => `${a[0]}: used ${a[1]}`,
-    oshi: a => `${a[0]}: oshi skill "${a[1]}" (holo Power -${a[2]})`, arts: a => `${a[0]}: ${a[1]}'s "${a[2]}" → ${a[3]} ${a[4]} dmg${a[5] ? ` (special +${a[5]})` : ""}`,
+    oshi: a => `${a[0]}: oshi skill "${a[1]}" (archived ${a[2]} holo Power${a[3] ? ": " + a[3] : ""})`, arts: a => `${a[0]}: ${a[1]}'s "${a[2]}" → ${a[3]} ${a[4]} dmg${a[5] ? ` (special +${a[5]})` : ""}`,
     down: a => `${a[0]}: ${a[1]} downed`, toDeck: a => `${a[0]}: ${a[1]} returned from stage to deck`, lifeLoss: a => `${a[0]}: life -${a[1]}`, trig: a => `${a[0]}: "${a[1]}" triggers`, janken: a => `${a[0]}: rock-paper-scissors (${a[1]} vs ${a[2]}) → ${a[3] ? "win" : "lose"}`, lose: a => `${a[0]} loses (${{ life: "life 0", stage: "no holomem on stage", deck: "deck out", mull: "6 redraws" }[a[1]] || a[1]})`,
     mDraw: a => `[manual] ${a[0]}: draw ${a[1]}`, mAttach: a => `[manual] ${a[0]}: attach ${a[1]} to ${a[2]}`, mMove: a => `[manual] ${a[0]}: ${a[1]} → ${ZN.en[a[2]] || a[2]}`,
     mPlace: a => `[manual] ${a[0]}: ${a[1]} placed at ${a[2]}`, mMoveH: a => `[manual] ${a[0]}: ${a[1]} → ${a[2]}`, mRemoveH: a => `[manual] ${a[0]}: ${a[1]} → ${ZN.en[a[2]] || a[2]}`,
@@ -195,6 +195,7 @@ export class BoardView {
     if (this.g.s.fxQueue && this.g.s.fxQueue.length && !this.fx && !this._draining) setTimeout(() => this.drainFx(), 0);
     // 「…時に使える」推しスキル：使うかを聞く（人の番。CPU は scheduleCpu で）
     { const p0 = this.g.s.pending[0]; if (p0 && p0.kind === "react" && !this.cpuPoint(p0.p) && !this._reacting && !this.fx) setTimeout(() => this.handleReact(), 0); }
+    if (this.g.s.step === "over" && !this.fx) this.showOver();
     // マリガン・配置の番が来たら、一度だけ手札と自分のステージが下の案内に隠れない位置（一番下）へ
     const pd = this.g && this.g.s.pending[0];
     const key = pd && this._gid + ":" + pd.kind + ":" + pd.p;
@@ -322,7 +323,10 @@ export class BoardView {
     // 付いているエールは、色ごとに「色名＋枚数」のチップで見せる
     const byColor = {}; h.cheers.forEach(id => { const c = g.cheerColor(id); byColor[c] = (byColor[c] || 0) + 1; });
     const cheers = Object.entries(byColor).map(([c, n]) => `<span class="cheer-ic" title="${esc(t(c))}${esc(t("cheerWord"))} ×${n}"><i class="ci c-${c}"></i><b>${n}</b></span>`).join("");
-    const sup = h.support.map(id => `<span class="chip">${esc(g.def(id).name)}</span>`).join("");
+    // 付いているツール・マスコット・ファン：種類ごとの色の札（同じファンはまとめて ×N）。押すとカードの詳細
+    const supG = []; for (const id of h.support) { const d = g.def(id); const k = supG.find(x => x.no === d.no); if (k) k.n++; else supG.push({ no: d.no, name: d.name, sub: d.sub || "", n: 1 }); }
+    const SUBL = { tool: t("sub_tool"), mascot: t("sub_mascot"), fan: t("sub_fan") };
+    const sup = supG.map(x => `<span class="sup s-${esc(x.sub)}" data-sup="${esc(x.no)}" data-no="${esc(x.no)}" title="${esc(SUBL[x.sub] || "")}：${esc(x.name)}"><i data-s="${esc((SUBL[x.sub] || "").slice(0, 1))}">${esc(SUBL[x.sub] || "")}</i><b>${esc(x.name)}</b>${x.n > 1 ? `<em>×${x.n}</em>` : ""}</span>`).join("");
     const pd = g.s.pending[0];
     const owner = g.findH(h.hid) ? g.findH(h.hid).pi : -1;
     const pendCand = pd && owner === pd.p && (this.cpu === null || pd.p !== this.cpu) && (pd.kind === "cheer" || pd.kind === "lifeCheer" || (pd.kind === "center" && g.P(owner).back.includes(h)));
@@ -371,7 +375,7 @@ export class BoardView {
   // ------------------------------------------------------------ 案内（保留中の選択・対象選び・数値入力）
   bannerHTML() {
     const g = this.g, s = g.s;
-    if (s.step === "over") return `<b class="win">${esc(t("wins", g.P(s.winner).name))}</b>`;
+    if (s.step === "over") return `<b class="win">${esc(t("wins", g.P(s.winner).name))}</b> ${this.overButtons()}`;
     if (this.ask) return `${esc(this.ask.label)} <input id="askv" class="num" type="text" value="${esc(this.ask.def ?? "")}"> <button id="askok">${esc(t("ok"))}</button> <button id="askno" class="small">${esc(t("cancel"))}</button>`;
     if (this.fxManual) return `<span class="fxb">📝 <b>${esc(this.fx ? this.fx.label : "")}</b>｜${esc(t("fxManual"))}<br><span class="fxt">${esc(this.fxManual.text)}</span></span> <button id="fxdone">${esc(t("fxDone"))}</button>`;
     if (this.pick) return `${this.fx ? `<b>${esc(this.fx.label)}</b>｜` : ""}${esc(this.pick.label)} <button id="pkno" class="small">${esc(this.pick.onCancel ? t("fxSkip") : t("cancel"))}</button>`;
@@ -402,8 +406,30 @@ export class BoardView {
     }
     return "";
   }
+  /** 勝敗が付いた後の行き先：同じ設定でもう一度／対戦の準備（デッキを変える）／ホーム */
+  overButtons() {
+    return `<span class="overbtns"><button type="button" data-over="again">${esc(t("over_again"))}</button><button type="button" class="ghost" data-over="setup">${esc(t("over_setup"))}</button><button type="button" class="ghost" data-over="home">${esc(t("over_home"))}</button></span>`;
+  }
+  doOver(k) {
+    clearTimeout(this.cpuTimer);
+    if (this.app.closeModal) try { this.app.closeModal(); } catch (e) {}
+    if (k === "again") { this.g = null; this.start(); return; }
+    if (k === "setup") { this.g = null; this.render(); window.scrollTo(0, 0); return; }
+    if (k === "home") { this.g = null; this.render(); this.app.goto("home"); }
+  }
+  /** 勝敗が付いたら一度だけ、結果と次の行き先を出す */
+  showOver() {
+    const g = this.g; if (!g || g.s.step !== "over" || this._overShown === this._gid) return;
+    this._overShown = this._gid;
+    const P0 = g.P(0), P1 = g.P(1), w = g.P(g.s.winner);
+    const line = q => g.P(q) ? `<li><b>${esc(g.P(q).name)}</b>：${esc(t("lifeZone"))} ${g.P(q).life.length}</li>` : "";
+    setTimeout(() => this.app.modal(`<div class="overbox"><h3 class="fxh">${esc(t("wins", w.name))}</h3>
+      <p class="small muted">${esc(t("over_turns", g.s.turn))}</p><ul class="overlist">${line(0)}${line(1)}</ul>
+      <div class="fxask overask">${this.overButtons()}</div></div>`, body => body.querySelectorAll("[data-over]").forEach(b => b.addEventListener("click", () => this.doOver(b.dataset.over)))), 600);
+  }
   bindBanner() {
     const q = s => this.el.querySelector(s), g = this.g;
+    this.el.querySelectorAll(".banner [data-over], #banner [data-over]").forEach(b => b.addEventListener("click", () => this.doOver(b.dataset.over)));
     if (q("#askok")) {
       const go = () => { const a = this.ask; this.ask = null; a.cb(q("#askv").value); };
       q("#askok").addEventListener("click", go);
@@ -448,6 +474,8 @@ export class BoardView {
     const pd = s.pending[0];
     const cpuTurn = this.cpu !== null && ((pd && pd.p === this.cpu) || (!pd && s.active === this.cpu));
     if (cpuTurn) { const c = e.target.closest("[data-no]"); if (c) this.showDetail(c.dataset.no); return; }
+    // ホロメンに付いているカードの札：詳細を見る（対象選び・保留中はホロメンを押したのと同じ）
+    { const sp = e.target.closest("[data-sup]"); if (sp && !this.pick && !pd) { this.showDetail(sp.dataset.sup); return; } }
     // 対象選び中
     if (this.pick) {
       const key = kind === "h" ? "h:" + el.dataset.hid : kind === "hand" ? "c:" + el.dataset.id : null;
@@ -840,7 +868,7 @@ export class BoardView {
     const go = async x => {
       const ok = await this.precheckText(sk.text, { pi });
       if (!ok) return;
-      this.act(g.useOshi(pi, kind, x), r => this.runEffect(`${kind === "sp" ? "SP" : "★"} ${sk.name}`, sk.text, { pi, x, paidCards: r.paid || [], src: { oshi: true } }));
+      this.act(g.useOshi(pi, kind, x), r => (r.paid && r.paid.length && this.app.toast(`${t("holopower")} ${r.paid.length}${t("cardsArchived")}`, 2200), this.runEffect(`${kind === "sp" ? "SP" : "★"} ${sk.name}`, sk.text, { pi, x, paidCards: r.paid || [], src: { oshi: true } })));
     };
     if (sk.cost === "X") this.askNum(t("p_x"), "1", go); else go();
   }
