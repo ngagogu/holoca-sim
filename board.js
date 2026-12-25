@@ -20,7 +20,7 @@ const LOG = {
     stage: a => `${a[0]}：推しステージスキル「${a[1]}」（${stageWhat(a[2], "ja")}）`, playBack: a => `${a[0]}：${a[1]}をバックに出す`, bloom: a => `${a[0]}：${a[1]}を${a[2]}（${a[3]}）にブルーム`, collab: a => `${a[0]}：${a[1]}がコラボ（ホロパワー+1）`,
     baton: a => `${a[0]}：バトンタッチ ${a[1]}→${a[2]}（エール${a[3]}枚）`, attach: a => `${a[0]}：${a[1]}を${a[2]}に付ける`, support: a => `${a[0]}：${a[1]}を使う`,
     oshi: a => `${a[0]}：推しスキル「${a[1]}」（ホロパワー${a[2]}枚をアーカイブ${a[3] ? "：" + a[3] : ""}）`, arts: a => `${a[0]}：${a[1]}の「${a[2]}」→ ${a[3]}に${a[4]}ダメージ${a[5] ? `（特攻+${a[5]}）` : ""}`,
-    down: a => `${a[0]}：${a[1]}がダウン`, toDeck: a => `${a[0]}：${a[1]}をステージからデッキに戻す`, lifeLoss: a => `${a[0]}：ライフ-${a[1]}`, hpLocked: a => `${a[0]}：${a[1]}のHPは相手の能力で減らない`, trig: a => `${a[0]}：「${a[1]}」が働く`, janken: a => `${a[0]}：じゃんけん（自分 ${a[1]}／相手 ${a[2]}）→ ${a[3] ? "勝ち" : "負け"}`, lose: a => `${a[0]}の負け（${{ life: "ライフ0", stage: "ステージにホロメンがいない", deck: "デッキ切れ", mull: "引き直し6回" }[a[1]] || a[1]}）`,
+    down: a => `${a[0]}：${a[1]}がダウン`, toDeck: a => `${a[0]}：${a[1]}をステージからデッキに戻す`, lifeLoss: a => `${a[0]}：ライフ-${a[1]}`, lifeLocked: a => `${a[0]}：ライフは相手の能力で減らない`, extraTurn: a => `${a[0]}：もう1回自分のターン`, hpLocked: a => `${a[0]}：${a[1]}のHPは相手の能力で減らない`, trig: a => `${a[0]}：「${a[1]}」が働く`, janken: a => `${a[0]}：じゃんけん（自分 ${a[1]}／相手 ${a[2]}）→ ${a[3] ? "勝ち" : "負け"}`, lose: a => `${a[0]}の負け（${{ life: "ライフ0", stage: "ステージにホロメンがいない", deck: "デッキ切れ", mull: "引き直し6回" }[a[1]] || a[1]}）`,
     mDraw: a => `［手動］${a[0]}：${a[1]}枚引く`, mAttach: a => `［手動］${a[0]}：${a[1]}を${a[2]}に付ける`, mMove: a => `［手動］${a[0]}：${a[1]}を${ZN.ja[a[2]] || a[2]}へ`,
     mPlace: a => `［手動］${a[0]}：${a[1]}を${ZN.ja[a[2]] || a[2]}に出す`, mMoveH: a => `［手動］${a[0]}：${a[1]}を${ZN.ja[a[2]] || a[2]}へ移動`, mRemoveH: a => `［手動］${a[0]}：${a[1]}を${ZN.ja[a[2]] || a[2]}へ`,
     mDamage: a => `［手動］${a[0]}：${a[1]}にダメージ${a[2] > 0 ? "+" : ""}${a[2]}`, mRest: a => `［手動］${a[0]}：${a[1]}を${a[2] ? "お休み" : "アクティブ"}に`, mShuffle: a => `［手動］${a[0]}：${ZN.ja[a[1]] || a[1]}をシャッフル`,
@@ -34,7 +34,7 @@ const LOG = {
     stage: a => `${a[0]}: Oshi Stage Skill "${a[1]}" (${stageWhat(a[2], "en")})`, playBack: a => `${a[0]}: ${a[1]} to back`, bloom: a => `${a[0]}: ${a[1]} bloomed to ${a[2]} (${a[3]})`, collab: a => `${a[0]}: ${a[1]} collabs (holo Power +1)`,
     baton: a => `${a[0]}: baton pass ${a[1]}→${a[2]} (${a[3]} cheer)`, attach: a => `${a[0]}: attached ${a[1]} to ${a[2]}`, support: a => `${a[0]}: used ${a[1]}`,
     oshi: a => `${a[0]}: oshi skill "${a[1]}" (archived ${a[2]} holo Power${a[3] ? ": " + a[3] : ""})`, arts: a => `${a[0]}: ${a[1]}'s "${a[2]}" → ${a[3]} ${a[4]} dmg${a[5] ? ` (special +${a[5]})` : ""}`,
-    down: a => `${a[0]}: ${a[1]} downed`, toDeck: a => `${a[0]}: ${a[1]} returned from stage to deck`, lifeLoss: a => `${a[0]}: life -${a[1]}`, hpLocked: a => `${a[0]}: ${a[1]}\'s HP cannot be reduced by abilities`, trig: a => `${a[0]}: "${a[1]}" triggers`, janken: a => `${a[0]}: rock-paper-scissors (${a[1]} vs ${a[2]}) → ${a[3] ? "win" : "lose"}`, lose: a => `${a[0]} loses (${{ life: "life 0", stage: "no holomem on stage", deck: "deck out", mull: "6 redraws" }[a[1]] || a[1]})`,
+    down: a => `${a[0]}: ${a[1]} downed`, toDeck: a => `${a[0]}: ${a[1]} returned from stage to deck`, lifeLoss: a => `${a[0]}: life -${a[1]}`, lifeLocked: a => `${a[0]}: life cannot be reduced by abilities`, extraTurn: a => `${a[0]}: takes another turn`, hpLocked: a => `${a[0]}: ${a[1]}\'s HP cannot be reduced by abilities`, trig: a => `${a[0]}: "${a[1]}" triggers`, janken: a => `${a[0]}: rock-paper-scissors (${a[1]} vs ${a[2]}) → ${a[3] ? "win" : "lose"}`, lose: a => `${a[0]} loses (${{ life: "life 0", stage: "no holomem on stage", deck: "deck out", mull: "6 redraws" }[a[1]] || a[1]})`,
     mDraw: a => `[manual] ${a[0]}: draw ${a[1]}`, mAttach: a => `[manual] ${a[0]}: attach ${a[1]} to ${a[2]}`, mMove: a => `[manual] ${a[0]}: ${a[1]} → ${ZN.en[a[2]] || a[2]}`,
     mPlace: a => `[manual] ${a[0]}: ${a[1]} placed at ${a[2]}`, mMoveH: a => `[manual] ${a[0]}: ${a[1]} → ${a[2]}`, mRemoveH: a => `[manual] ${a[0]}: ${a[1]} → ${ZN.en[a[2]] || a[2]}`,
     mDamage: a => `[manual] ${a[0]}: ${a[1]} damage ${a[2] > 0 ? "+" : ""}${a[2]}`, mRest: a => `[manual] ${a[0]}: ${a[1]} ${a[2] ? "rested" : "active"}`, mShuffle: a => `[manual] ${a[0]}: shuffled ${a[1]}`,
@@ -165,6 +165,7 @@ export class BoardView {
     this.cpu = battle && c.cpu ? 1 : null;
     this._gid = (this._gid || 0) + 1;
     this.g = new Game(this.app.db, decks, { strict: c.strict, first: c.first === "random" ? null : +c.first, names });
+    this.g._uiFor = p => this.cpuPoint(p) ? this.autoUI() : this.fxUI(p);   // 相手が選ぶ・相手が使うかを答える時
     this.g.start();
     this.sel.clear(); this.setupCenter = null; this.pick = null; this.ask = null; this.picked = null;
     this.render();
@@ -568,9 +569,15 @@ export class BoardView {
     if (this.mine(pi)) {
       add(t("a_collab"), () => this.act(g.collab(hid), r => this.runKeywords(r.effects, "kw_collab", pi, hid)), g.canCollab(hid));
       if (f.pos === "back") add(t("a_baton"), () => this.baton(hid), g.canBaton(hid));
-      (d.arts || []).forEach((a, i) => {
+      // アーカイブのこのホロメンを使ってBloom（「アーカイブにある時のみ使える」ギフト）
+      for (const aid of [...new Set(g.P(pi).archive)]) if (g.archiveBloomOk(aid) && g.canBloom(aid, hid).ok) add(`${t("a_bloom")}：アーカイブの${g.def(aid).name}`, () => this.act(g.bloom(aid, hid), r => this.runKeywords(r.effects, "kw_bloom", pi, hid)), { ok: true });
+      // マスコットの起動能力「[コラボポジション限定][ターンに1回]自分のメインステップで、サイコロを1回振れる:奇数の時、…バックポジションに移動する」
+      for (const sid of f.h.support) { const tx = String(g.def(sid).text || "").normalize("NFKC"); const mm = tx.match(/◆〈([^〉]+)〉に付いていたら能力追加\s*\[コラボポジション限定\]\[ターンに1回\]自分のメインステップで、サイコロを1回振れる:奇数の時、このマスコットが付いているホロメンをバックポジションに移動する/);
+        if (!mm || !g.hasName(g.top(f.h), mm[1])) continue; const key = `crow|${sid}|${g.s.turn}`; const used = (g.s.abilityUse || {})[key];
+        add(`${g.def(sid).name}：サイコロを振る`, async () => { (g.s.abilityUse = g.s.abilityUse || {})[key] = 1; await this.runEffect(g.def(sid).name, "サイコロを1回振る:奇数の時、このホロメンをバックポジションに移動する。", { pi, hid }); this.render(); }, f.pos === "collab" && !used && g.s.step === "main" && g.s.active === pi ? { ok: true } : { ok: false, err: used ? "e_used" : "e_phase" }); }
+      g.artsOf(f.h).forEach((a, i) => {
         const chk = g.canArts(hid, i);
-        add(`${t("a_arts")}：${a.name} ${a.dmg}${a.plus ? "+" : ""}`, () => this.doArts(hid, i), chk);
+        add(`${t("a_arts")}：${a.name} ${a.dmg}${a.plus ? "+" : ""}${a.borrowed ? `（${a.borrowed}）` : ""}`, () => this.doArts(hid, i), chk);
       });
       A.push({ sep: true });
     }
@@ -649,14 +656,14 @@ export class BoardView {
       const tf = pd.ctx && pd.ctx.target && g.findH(pd.ctx.target);
       const who = pd.ev === "down" && pd.ctx.down ? pd.ctx.down.name : tf ? g.top(tf.h).name : "";
       const what = t("react_" + pd.ev) + (who ? `（${who}）` : "");
-      const labels = pd.opts.map(o => `${o.kind === "sp" ? "SP" : "★"} ${o.name}（${t("holopower")}-${o.cost}）`);
+      const labels = pd.opts.map(o => o.sup ? `${o.name} をアーカイブして軽減する` : `${o.kind === "sp" ? "SP" : "★"} ${o.name}（${t("holopower")}-${o.cost}）`);
       const ans = await ui.ask(`${g.P(pd.p).name}：${what}\n${t("reactAsk")}`, [...labels, t("reactNo")]);
       const k = labels.indexOf(ans);
       if (k >= 0) {
         const r = g.reactUse(pd.opts[k].kind);
         if (r.ok !== false) {
           const steps = compile(r.body).steps;
-          await this.runEffect(`${pd.opts[k].kind === "sp" ? "SP" : "★"} ${r.name}`, r.body, Object.assign({ pi: r.pi }, r.ctx || {}), steps.some(st => st.t !== "manual") ? steps : undefined);
+          await this.runEffect(pd.opts[k].sup ? r.name : `${pd.opts[k].kind === "sp" ? "SP" : "★"} ${r.name}`, r.body, Object.assign({ pi: r.pi }, r.ctx || {}), steps.some(st => st.t !== "manual") ? steps : undefined);
         }
       }
       const r2 = g.reactFinish();
@@ -674,6 +681,7 @@ export class BoardView {
       while (g.s.fxQueue && g.s.fxQueue.length && g.s.step !== "over") {
         const it = g.s.fxQueue.shift();
         if (it.delayId) { const st = delayedSteps(it.delayId); if (st) await this.runEffect("◆ " + it.label, null, Object.assign({ pi: it.p, hid: it.hid }, it.ctx || {}), st); continue; }
+        if (it.ask) { const u = this.cpuPoint(it.p) ? this.autoUI() : this.fxUI(it.p); const y = await u.ask(`${it.label.replace(/（使えます）$/, "")}を使いますか？`, ["使う", "使わない"]); if (y !== "使う") continue; }
         await this.runEffect("◆ " + it.label, it.text, Object.assign({ pi: it.p, hid: it.hid }, it.ctx || {}));
       }
     } finally { this._draining = false; }
@@ -693,7 +701,7 @@ export class BoardView {
     this.act(g.useSupport(id), () => this.runEffect(d.name, d.text, { pi, prechecked: true, usingCard: id }));
   }
   async artsFx(hid, i, tgt) {
-    const g = this.g, f = g.findH(hid), a = g.top(f.h).arts[i];
+    const g = this.g, f = g.findH(hid), a = g.artsOf(f.h)[i];
     const chk = g.canArts(hid, i, tgt); if (!chk.ok) return this.act(chk);
     if (!this.fxOn() || !a.text) {
       return this.act(g.arts(hid, i, tgt, 0), r => { this.artsToast(a, r); if (a.text) this.effectToast(a.name, a.text); });
@@ -702,18 +710,19 @@ export class BoardView {
     g.snapshot();                         // アーツと効果をまとめて1回で巻き戻せるように
     const label = `${t("a_arts")}「${a.name}」`;
     const tf0 = tgt && g.findH(tgt);
-    let ctx = { pi: f.pi, hid, target: tgt, targetPos: tf0 ? tf0.pos : null, artsPlus: 0 };
+    let ctx = { pi: f.pi, hid, target: tgt, targetPos: tf0 ? tf0.pos : null, artsPlus: 0, artsName: a.name };
     if (pre.length) ctx = await this.runEffect(label, null, ctx, pre);
     if (g.s.step === "over" || !g.findH(hid)) return this.render();
     if (tgt && !g.findH(tgt)) { this.app.toast(t("fxTargetGone")); return this.render(); }
     g._quiet = true;
-    const r = g.arts(hid, i, tgt, ctx.artsPlus || 0, { declared: true });
+    const tgt2 = ctx.retarget || tgt;
+    const r = g.arts(hid, i, tgt2, ctx.artsPlus || 0, { declared: true, anyTarget: !!ctx.retarget, splitFront: !!ctx.splitFront });
     g._quiet = false;
     if (r.ok === false) { this.app.toast("✕ " + t(r.err)); return this.render(); }
     const after = async r1 => {
       this.artsToast(a, r1);
       this.render();
-      if (post.length && g.s.step !== "over") await this.runEffect(label, null, Object.assign(ctx, { down: r1.down, dealt: r1.dmg ? r1.dmg.total : 0 }), post);
+      if (post.length && g.s.step !== "over") await this.runEffect(label, null, Object.assign(ctx, { down: r1.down, dealt: r1.dmg ? r1.dmg.total : 0, overkill: r1.overkill || 0, target: tgt2 }), post);
     };
     if (r.deferred) { this._afterReact = after; return this.render(); }
     await after(r);
@@ -842,7 +851,7 @@ export class BoardView {
     this.render();
   }
   doArts(hid, i) {
-    const g = this.g, f = g.findH(hid), a = g.top(f.h).arts[i];
+    const g = this.g, f = g.findH(hid), a = g.artsOf(f.h)[i];
     const opp = g.opp(f.pi);
     const run = tgt => this.artsFx(hid, i, tgt);
     if (opp === null) return run(null);
