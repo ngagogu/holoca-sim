@@ -342,6 +342,7 @@ export class BoardView {
       ${h.cards.length > 1 ? `<span class="stack">×${h.cards.length}</span>` : ""}
       <span class="hpb${h.dmg ? " dmg" : ""}">${hp - h.dmg}/${hp}</span>
       ${mods ? `<span class="modb">${mods > 0 ? "+" : ""}${mods}</span>` : ""}
+      ${d.alsoBloom ? `<span class="asb">${esc(t("alsoBloom", d.alsoBloom.join("・")))}</span>` : ""}
       <div class="cheers">${cheers}</div>
       ${sup ? `<div class="sups">${sup}</div>` : ""}
     </div>`;

@@ -1164,3 +1164,4 @@ body:not([data-tab="home"]) { padding-left: 0; }
   .hm .sup i { font-size: 0; padding: 1px 3px; }
   .hm .sup i::before { content: attr(data-s); font-size: 9px; }
 }
+.hm .asb { position: absolute; right: 2px; top: 38px; z-index: 2; background: var(--c-purple); color: #fff; font-size: 10px; font-weight: 800; padding: 0 5px; }

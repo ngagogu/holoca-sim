@@ -269,3 +269,14 @@ await T("hBP03-112 わためいと（ダウンした時に黄エールを付け�
   await runSteps(g, compile(it.text).steps, Object.assign({ pi: it.p, hid: it.hid }, it.ctx || {}), ui2);
   return w2.cheers.length === 2 || `w2 cheers ${w2.cheers.length}`;
 });
+// hBP09-022 わためいとの楽園：ホロパワー10枚以上なら、選んだ相手のホロメンをこのターンの間2ndとしても扱う
+for (const hp of [10, 9]) await T(`hBP09-022 わためいとの楽園（ホロパワー${hp}枚）`, async () => {
+  const { parseFilter } = await import("./effects.js");
+  const g = mk("hBP09-001", { "hBP09-022": 1 }); put(g, 0, FILL, "center");
+  const o = put(g, 1, FILL, "center"); for (let k = 0; k < hp; k++) g.P(0).holopower.push(g.P(0).deck.shift());
+  const kw = db.get("hBP09-022").keywords.find(k => k.kind === "bloom");
+  await runSteps(g, compile(kw.text).steps, { pi: 0 }, Object.assign({}, ui, { chooseHolos: async (t, ids) => [o.hid] }));
+  const is2nd = parseFilter("2ndホロメン")(g.top(o)), isDebut = parseFilter("Debutホロメン")(g.top(o));
+  g.s.turn++; const after = parseFilter("2ndホロメン")(g.top(o));
+  return (is2nd === (hp >= 10) && isDebut && !after) || `2nd ${is2nd} debut ${isDebut} nextTurn ${after}`;
+});

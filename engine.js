@@ -128,7 +128,12 @@ export class Game {
     }
     return null;
   }
-  top(h) { return this.def(h.cards[h.cards.length - 1]); }
+  top(h) {
+    const d = this.def(h.cards[h.cards.length - 1]);
+    // 「このターンの間、選んだホロメンは2ndホロメンとしても扱う」
+    if (d && h.hid && this.s.mods.length) { const ab = this.s.mods.filter(m => m.alsoBloom && m.hid === h.hid && m.turn === this.s.turn).map(m => m.alsoBloom); if (ab.length) return Object.assign({}, d, { alsoBloom: ab }); }
+    return d;
+  }
   passive(h) { return passiveBonus(h.support.map(id => this.def(id)), this.top(h)); }
   hpOf(h) { return (this.top(h).hp || 0) + this.passive(h).hp + this.pmods(h).hp; }
   /** ギフトなどの常に働く修正（アーツ+・HP+・受けるダメージ-） */

@@ -65,7 +65,7 @@ export function parseFilter(phrase) {
     const col = a.match(/^(白|緑|赤|青|紫|黄)/);
     if (col) { conds.push(c => (c.color || []).includes(COLOR_JA[col[1]])); a = a.slice(1); }
     const bl = a.match(/^(Debut|1st|2nd|Spot|Buzz)/);
-    if (bl) { const b = bl[1]; conds.push(c => c.type === "holomem" && (b === "Buzz" ? c.buzz : c.bloom === b)); a = a.slice(b.length); }
+    if (bl) { const b = bl[1]; conds.push(c => c.type === "holomem" && (b === "Buzz" ? c.buzz : c.bloom === b || (c.alsoBloom || []).includes(b))); a = a.slice(b.length); }
     a = a.replace(/以外の/, "");
     if (/^ホロメン/.test(a)) conds.push(c => c.type === "holomem");
     else if (/^エール/.test(a)) conds.push(c => c.type === "cheer");
@@ -162,6 +162,7 @@ export function compileSentence(raw) {
   let s = normText(raw).replace(/^(そして|その後|さらに)、?/, "").replace(/^■/, "").replace(/^\[(?:ターン|ゲーム)に\d+回\]/, "");
   // 「…時に使える」推しスキルの効果
   { let sm;
+    if ((sm = s.match(/^このターンの間、選んだホロメンは(Debut|1st|2nd)ホロメンとしても扱う。$/))) return { steps: [{ t: "alsoBloom", b: sm[1] }] };
     if ((sm = s.match(/^そのホロメン1人が受けるダメージ-(\d+)。$/))) return { steps: [{ t: "takenMod", v: +sm[1] }] };
     if ((sm = s.match(/^自分の〈([^〉]+)〉全員が受けるダメージ-(\d+)。$/))) return { steps: [{ t: "takenMod", v: +sm[2], name: sm[1] }] };
     if ((sm = s.match(/^(?:さらに、)?自分の減るライフ-(\d+)。$/))) return { steps: [{ t: "lifeReduce", n: +sm[1] }] };
@@ -986,8 +987,8 @@ function parseCondMore(s) {
   // ステージ
   if ((m = s.match(/^自分のステージに〈([^〉]+)〉以外の(#\S+?)を持つホロメンがいる$/))) { const n = m[1], t = m[2]; return x => H(x, me(x)).some(h => { const d = x.g.top(h); return !x.hasName(d, n) && (d.tags || []).includes(t); }); }
   if ((m = s.match(/^自分のステージに(#\S+?)を持つホロメンが(\d+)人以上いる$/))) { const t = m[1], n = +m[2]; return x => H(x, me(x)).filter(h => (x.g.top(h).tags || []).includes(t)).length >= n; }
-  if ((m = s.match(/^自分のステージに(#\S+?)を持つ(Debut|1st|2nd|Buzz|Spot)ホロメンがいる$/))) { const t = m[1], b = m[2]; return x => H(x, me(x)).some(h => { const d = x.g.top(h); return (d.tags || []).includes(t) && (b === "Buzz" ? d.buzz : d.bloom === b); }); }
-  if ((m = s.match(/^自分のステージに(Debut|1st|2nd|Buzz|Spot)ホロメンがいる$/))) { const b = m[1]; return x => H(x, me(x)).some(h => { const d = x.g.top(h); return b === "Buzz" ? d.buzz : d.bloom === b; }); }
+  if ((m = s.match(/^自分のステージに(#\S+?)を持つ(Debut|1st|2nd|Buzz|Spot)ホロメンがいる$/))) { const t = m[1], b = m[2]; return x => H(x, me(x)).some(h => { const d = x.g.top(h); return (d.tags || []).includes(t) && (b === "Buzz" ? d.buzz : d.bloom === b || (d.alsoBloom || []).includes(b)); }); }
+  if ((m = s.match(/^自分のステージに(Debut|1st|2nd|Buzz|Spot)ホロメンがいる$/))) { const b = m[1]; return x => H(x, me(x)).some(h => { const d = x.g.top(h); return b === "Buzz" ? d.buzz : d.bloom === b || (d.alsoBloom || []).includes(b); }); }
   if ((m = s.match(/^自分のステージに〈([^〉]+)〉が(?:ある|(\d+)人以上いる)$/))) { const n = m[1], k = +(m[2] || 1); return x => H(x, me(x)).filter(h => x.hasName(x.g.top(h), n) || h.support.some(id => x.g.def(id).name === n)).length >= k; }
   if ((m = s.match(/^自分の〈([^〉]+)〉が付いているホロメンがいる$/))) { const n = m[1]; return x => H(x, me(x)).some(h => atts(x, h).some(d => d.name === n)); }
   if ((m = s.match(/^自分の(#\S+?)を持つ(ツール|マスコット|ファン)が付いているホロメンがいる$/))) { const t = m[1], sub = SUB_JA[m[2]]; return x => H(x, me(x)).some(h => atts(x, h).some(d => d.sub === sub && (d.tags || []).includes(t))); }
@@ -1209,6 +1210,11 @@ export async function runSteps(g, steps, ctx, ui) {
         const n = g.s.log.filter(e => e.k === "arts" && e.t === g.s.turn && e.a[0] === name && (() => { const d = g.allH(pi).map(h => g.top(h)).find(d => d.name === e.a[1]) || (g.db.cards || []).find?.(c => c.name === e.a[1]); return !!d && f(d); })()).length;
         if (n) g.mDraw(pi, n * st.n);
         await ui.toast(`アーツを使った回数 ${n}回 → ${n * st.n}枚引く`);
+        break;
+      }
+      case "alsoBloom": {   // このターンの間、選んだホロメンは○○ホロメンとしても扱う
+        for (const hid of (ctx.chosen || []).filter(h => g.findH(h))) g.s.mods.push({ hid, val: 0, turn: g.s.turn, alsoBloom: st.b });
+        if ((ctx.chosen || []).length) await ui.toast(`このターンの間、${st.b}ホロメンとしても扱います`);
         break;
       }
       case "lifeReduce": g.s.lifeReduce = (g.s.lifeReduce || 0) + st.n; await ui.toast(`減るライフ-${st.n}`); break;
