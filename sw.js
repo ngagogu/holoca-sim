@@ -3,7 +3,7 @@
 //   （通信できるときは新しいものを取りに行き、保存分も更新する）
 // ・カード画像は公式サイトのものを、表示したとき・「この弾の画像を保存」を押したときに端末にだけ保存する
 //   （GitHub などには上げない。古いものから消して、最大枚数を超えないようにする）
-const VER = "v16";
+const VER = "v17";
 const SHELL = "holoca-shell-" + VER;
 const DATA = "holoca-data";
 const IMG = "holoca-img";

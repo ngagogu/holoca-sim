@@ -1165,3 +1165,11 @@ body:not([data-tab="home"]) { padding-left: 0; }
   .hm .sup i::before { content: attr(data-s); font-size: 9px; }
 }
 .hm .asb { position: absolute; right: 2px; top: 38px; z-index: 2; background: var(--c-purple); color: #fff; font-size: 10px; font-weight: 800; padding: 0 5px; }
+
+/* カードが動くアニメーション（置き場の間を飛ぶカード） */
+#flylayer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 60; }
+#flylayer .fly { position: absolute; box-shadow: 0 6px 16px rgba(0,0,0,.28); will-change: transform; }
+#flylayer .fly .cimg, #flylayer .fly img, #flylayer .fly .cback { width: 100%; height: 100%; display: block; }
+#flylayer .fly img { object-fit: cover; }
+#flylayer .fly.cheer { box-shadow: 0 3px 8px rgba(0,0,0,.25); }
+@media (prefers-reduced-motion: reduce) { #flylayer { display: none; } }

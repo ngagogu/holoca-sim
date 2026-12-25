@@ -130,6 +130,7 @@ export class BoardView {
         ${battle ? `<label class="chk"><input id="shide" type="checkbox"${c.hide ? " checked" : ""}>${esc(t("hideHand"))}</label>` : ""}
         <label class="chk"><input id="sstrict" type="checkbox"${c.strict ? " checked" : ""}>${esc(t("strict"))}</label>
         <label class="chk"><input id="sundo" type="checkbox"${c.undo ? " checked" : ""}>${esc(t("undoUse"))}</label>
+        <label class="chk"><input id="sanim" type="checkbox"${this.animOn() ? " checked" : ""}>${esc(t("animUse"))}</label>
         <p class="muted small">${esc(t(c.fx && this.app.edition === "ja" ? "fxNote" : "effectNote"))}</p>
       </details>
       <div class="st-go"><button id="sstart" type="button">${esc(t(battle ? "st_startBattle" : "st_startSolo"))}</button></div>
@@ -149,6 +150,7 @@ export class BoardView {
       this.el.querySelectorAll("[data-first]").forEach(b => b.addEventListener("click", () => { c.first = b.dataset.first; this.renderSetup(); }));
       q("#shide").addEventListener("change", e => { c.hide = e.target.checked; });
     }
+    { const a = q("#sanim"); if (a) a.addEventListener("change", e => { try { localStorage.setItem("holoca-anim", e.target.checked ? "1" : "0"); } catch {} }); }
     const more = q(".st-more"); if (this._moreOpen) more.open = true;
     more.addEventListener("toggle", () => { this._moreOpen = more.open; });
     q("#sstrict").addEventListener("change", e => { c.strict = e.target.checked; });
@@ -182,12 +184,102 @@ export class BoardView {
   }
   hidden(pi) { const v = this.viewer(); return v !== -1 && v !== pi; }
 
+  /** カードが動くアニメーションを使うか（設定。端末の「視差効果を減らす」でも止める） */
+  animOn() {
+    try { if (localStorage.getItem("holoca-anim") === "0") return false; } catch {}
+    return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  /** いまのカードの置き場所：カード → "hand:0" / "z:0:deck" / "h:<hid>:c|e|s" */
+  locMap() {
+    const g = this.g, m = new Map();
+    for (let q = 0; q < g.s.players.length; q++) { const P = g.P(q); if (!P) continue;
+      for (const z of ["hand", "deck", "cheerDeck", "life", "holopower", "archive"]) for (const id of P[z]) m.set(id, z === "hand" ? `hand:${q}` : `z:${q}:${z}`);
+      for (const h of g.allH(q)) { for (const id of h.cards) m.set(id, `h:${h.hid}:c`); for (const id of h.cheers) m.set(id, `h:${h.hid}:e`); for (const id of h.support) m.set(id, `h:${h.hid}:s`); } }
+    return m;
+  }
+  /** 描き直す前の、カード・ホロメン・置き場の画面上の位置 */
+  snapRects() {
+    const R = { hc: new Map(), hm: new Map(), zone: new Map(), hand: new Map() };
+    const el = this.el.querySelector(".board"); if (!el) return null;
+    el.querySelectorAll(".hc[data-id]").forEach(e => R.hc.set(e.dataset.id, e.getBoundingClientRect()));
+    el.querySelectorAll(".hm[data-hid]").forEach(e => R.hm.set(e.dataset.hid, e.getBoundingClientRect()));
+    el.querySelectorAll(".zone[data-zone][data-p]").forEach(e => R.zone.set(e.dataset.p + ":" + e.dataset.zone, e.getBoundingClientRect()));
+    el.querySelectorAll(".pside[data-p] .hand").forEach(e => R.hand.set(e.closest(".pside").dataset.p, e.getBoundingClientRect()));
+    return R;
+  }
+  /** カードが動いた分だけ、元の場所から新しい場所へ飛ばす（ドロー・エール・コラボ・バトンタッチ・アーカイブなど） */
+  animateMoves(prevLoc, prevR) {
+    const el = this.el.querySelector(".board"); if (!el || !prevLoc || !prevR) return;
+    const now = this.locMap(), nowR = this.snapRects(); if (!nowR) return;
+    const g = this.g;
+    const rectOf = (R, key, id) => {
+      const [k, a, b] = key.split(":");
+      if (k === "hand") return R.hc.get(id) || R.hand.get(a) || null;
+      if (k === "z") return R.zone.get(a + ":" + b) || null;
+      if (k === "h") return R.hm.get(a) || null;
+      return null;
+    };
+    const destEl = (key, id) => {
+      const [k, a, b] = key.split(":");
+      if (k === "hand") return el.querySelector(`.hc[data-id="${id}"]`) || el.querySelector(`.pside[data-p="${a}"] .hand .cback:last-of-type`) || el.querySelector(`.pside[data-p="${a}"] .hand`);
+      if (k === "z") return el.querySelector(`.zone[data-zone="${b}"][data-p="${a}"]`);
+      if (k === "h") return el.querySelector(`.hm[data-hid="${a}"]`);
+      return null;
+    };
+    const ownerOf = key => { const [k, a] = key.split(":"); if (k === "h") { const f = g.findH(a); return f ? f.pi : null; } return +a; };
+    const isFaceDown = key => { const [k, , b] = key.split(":"); if (k === "hand") return this.hidden(ownerOf(key)); return k === "z" && ["deck", "holopower", "life", "cheerDeck"].includes(b); };
+    const moves = [];
+    for (const [id, key] of now) { const was = prevLoc.get(id); if (!was || was === key) continue; moves.push({ id, from: was, to: key }); }
+    // ホロメンの場所が変わった（コラボ・バトンタッチ・交代・Bloom など）：その枠を元の位置からすべらせる
+    const D = 340;
+    el.querySelectorAll(".hm[data-hid]").forEach(e => { const r0 = prevR.hm.get(e.dataset.hid), r1 = nowR.hm.get(e.dataset.hid); if (!r0 || !r1) return;
+      const dx = r0.left - r1.left, dy = r0.top - r1.top; if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+      e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: D, easing: "cubic-bezier(.2,.7,.3,1)" }); });
+    // 手札に残ったカード：並びが詰まる動き
+    el.querySelectorAll(".hc[data-id]").forEach(e => { const id = e.dataset.id; if (prevLoc.get(id) !== now.get(id)) return; const r0 = prevR.hc.get(id), r1 = nowR.hc.get(id); if (!r0 || !r1) return;
+      const dx = r0.left - r1.left, dy = r0.top - r1.top; if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+      e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 220, easing: "ease-out" }); });
+    if (!moves.length || moves.length > 16) return;   // シャッフル・巻き戻しなど、まとめて大きく動いた時は飛ばさない
+    // 置き場の間を飛ぶカード（上に重ねる層）
+    let layer = document.getElementById("flylayer");
+    if (!layer) { layer = document.createElement("div"); layer.id = "flylayer"; document.body.appendChild(layer); }
+    const sample = el.querySelector(".hand .hc"); const cw = sample ? sample.getBoundingClientRect().width : 54;
+    moves.forEach((mv, i) => {
+      const r0 = rectOf(prevR, mv.from, mv.id), dst = destEl(mv.to, mv.id); if (!r0 || !dst) return;
+      const r1 = dst.getBoundingClientRect(); if (!r1.width && !r1.height) return;
+      const toCard = dst.classList.contains("hc") || dst.classList.contains("cback"), toHolo = mv.to.startsWith("h:");
+      const isCheer = g.def(mv.id) && g.def(mv.id).type === "cheer";
+      const w = toCard ? r1.width : isCheer ? Math.min(cw, 44) * 0.8 : Math.min(cw, toHolo ? r1.width * 0.8 : cw);
+      const h = w * 88 / 63;
+      const down = isFaceDown(mv.to) || (isFaceDown(mv.from) && mv.to.startsWith("hand") && this.hidden(ownerOf(mv.to)));
+      const fly = document.createElement("div"); fly.className = "fly" + (down ? " down" : "") + (isCheer ? " cheer" : "");
+      fly.style.width = w + "px"; fly.style.height = h + "px";
+      fly.innerHTML = down ? `<div class="cback"></div>` : this.cimg(mv.id);
+      const c0x = r0.left + r0.width / 2 - w / 2, c0y = r0.top + r0.height / 2 - h / 2;
+      const c1x = r1.left + r1.width / 2 - w / 2, c1y = (toHolo && !mv.to.endsWith(":c") ? r1.top + r1.height * 0.7 : r1.top + r1.height / 2) - h / 2;
+      fly.style.left = (c1x + window.scrollX) + "px"; fly.style.top = (c1y + window.scrollY) + "px";   // ページの座標（途中でスクロールしても盤面とずれない）
+      layer.appendChild(fly);
+      if (toCard) dst.style.opacity = "0";
+      const delay = i * 70;
+      const a = fly.animate([
+        { transform: `translate(${c0x - c1x}px, ${c0y - c1y}px) scale(.85)`, opacity: 0.2 },
+        { opacity: 1, offset: 0.25 },
+        { transform: "none", opacity: 1 }
+      ], { duration: 420, delay, easing: "cubic-bezier(.25,.8,.3,1)", fill: "backwards" });
+      const done = () => { fly.remove(); if (toCard) dst.style.opacity = ""; if (toHolo || dst.classList.contains("zone")) dst.animate([{ transform: "scale(1)" }, { transform: "scale(1.06)" }, { transform: "scale(1)" }], { duration: 220 }); };
+      a.onfinish = done; a.oncancel = done;
+    });
+  }
   renderBoard() {
     // 描き直しで画面が上に戻らないように、スクロール位置と高さを保つ
     const keepY = window.scrollY, keepH = this.el.offsetHeight;
     if (keepH) this.el.style.minHeight = keepH + "px";
+    const anim = this.animOn() && this._animGid === this._gid;
+    const prevLoc = anim ? this._prevLoc : null, prevR = anim ? this.snapRects() : null;
     this._renderBoard();
     if (Math.abs(window.scrollY - keepY) > 1) window.scrollTo(0, keepY);
+    try { if (anim) this.animateMoves(prevLoc, prevR); } catch (e) { /* アニメーションの失敗で対戦は止めない */ }
+    this._prevLoc = this.locMap(); this._animGid = this._gid;
     // 推しステージスキルが働いたら知らせる
     const log = this.g.s.log;
     if (this._seenLog === undefined || this._seenLog > log.length) this._seenLog = Math.max(0, log.length - (this._seenGame === this._gid ? 0 : log.length));
